@@ -28,7 +28,7 @@ jobs:
       - name: Assemble public website
         run: |
           mkdir -p _site
-          cp index.html schools.html portal.html styles.css app.js pwa.js sw.js manifest.webmanifest _site/
+          cp index.html schools.html portal.html admin.html styles.css app.js admin.js pwa.js sw.js manifest.webmanifest _site/
           cp -r assets _site/assets
           rm -f _site/assets/hero-video.mov _site/assets/hero-landscape-original.mov
       - name: Upload website artifact
