@@ -85,6 +85,21 @@ section[id]{scroll-margin-top:92px}
 .hero-sonar{left:70%;z-index:1}
 @media(max-width:900px){.hero-video-frame{right:5%;width:min(42vw,400px)}.hero-copy{width:64%}.hero-video-frame .hero-video-placeholder>strong{font-size:21px}}
 @media(max-width:640px){.hero-ambient-video{filter:blur(18px) brightness(.46) saturate(.7);opacity:.72}.hero-media:after{background:linear-gradient(90deg,rgba(5,20,34,.78),rgba(5,20,34,.5)),linear-gradient(0deg,rgba(5,20,34,.8),transparent 72%)}.hero-video-frame{top:auto;right:7%;bottom:5%;width:min(42vw,210px);max-height:32%;transform:none;opacity:.8;box-shadow:0 12px 35px rgba(0,0,0,.35),0 0 0 5px rgba(226,235,231,.035)}.hero-copy{z-index:3}.hero-video-frame .hero-video-placeholder>span{font-size:6px}.hero-video-frame .hero-video-placeholder>strong{font-size:15px}.hero-video-frame .hero-video-placeholder>small{font-size:6px}}
+
+/* One full-bleed clip on desktop; swap to the portrait workshop cut on phones. */
+.hero{min-height:min(1000px,calc(100svh - 82px));}
+.hero-media{background:#07192a}
+.hero-background-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center center;filter:brightness(.86) saturate(.86)}
+.hero-media:after{z-index:1;background:linear-gradient(90deg,rgba(5,20,34,.92) 0%,rgba(5,20,34,.82) 30%,rgba(5,20,34,.42) 60%,rgba(5,20,34,.12) 100%),linear-gradient(0deg,rgba(5,20,34,.38),transparent 38%,rgba(5,20,34,.12));}
+.hero-copy{width:min(59%,790px);min-height:min(1000px,calc(100svh - 82px));padding:clamp(72px,9vh,108px) 0 96px 8%;}
+.hero h1{font-size:clamp(58px,6.4vw,96px);}
+.hero-lede{max-width:430px;color:#d1d9d9;text-shadow:0 1px 14px rgba(0,0,0,.18)}
+.hero-video-meta{position:absolute;z-index:2;top:8%;right:7%;color:rgba(236,241,236,.75);font-size:9px;font-weight:700;letter-spacing:.2em;text-shadow:0 1px 12px rgba(0,0,0,.55)}
+.hero-video-meta span{color:var(--gold2);padding:0 7px}
+.hero-water-grid,.hero-sonar{display:none}
+@media(max-width:900px){.hero{min-height:min(920px,calc(100svh - 72px))}.hero-copy{width:65%;min-height:min(920px,calc(100svh - 72px));padding-left:7%}.hero h1{font-size:clamp(56px,7.3vw,74px)}.hero-media:after{background:linear-gradient(90deg,rgba(5,20,34,.94) 0%,rgba(5,20,34,.84) 38%,rgba(5,20,34,.42) 75%,rgba(5,20,34,.2) 100%),linear-gradient(0deg,rgba(5,20,34,.42),transparent 45%)}}
+@media(max-width:640px){.hero{min-height:max(740px,calc(100svh - 66px))}.hero-media:after{background:linear-gradient(180deg,rgba(5,20,34,.69) 0%,rgba(5,20,34,.5) 40%,rgba(5,20,34,.6) 72%,rgba(5,20,34,.93) 100%),linear-gradient(90deg,rgba(5,20,34,.4),rgba(5,20,34,.12))}.hero-background-video{object-position:center center;filter:brightness(.82) saturate(.88)}.hero-copy{width:100%;min-height:max(740px,calc(100svh - 66px));padding:50px 8% 32px}.hero h1{font-size:clamp(48px,13vw,60px);line-height:1;margin:25px 0 20px}.hero-lede{font-size:14px;line-height:1.65;max-width:340px}.hero-actions{align-items:flex-start;flex-wrap:wrap;gap:17px;margin-top:18px}.hero-actions .button{min-height:48px}.hero-proof{gap:clamp(12px,4vw,19px);padding-top:35px}.hero-proof strong{font-size:15px}.hero-proof span{font-size:9px}.hero-video-meta{top:auto;right:8%;bottom:24px;font-size:7px}.scroll-cue{display:none}}
+@media(max-width:760px){.admin-main{padding:24px 16px}.admin-header h1{font-size:28px}.admin-label{font-size:9px}.admin-section{padding:18px 14px}.admin-section h2{font-size:18px}.admin-help{font-size:12px;line-height:1.6}.admin-button{min-height:44px;padding:12px 14px;font-size:11px}.dropzone{min-height:155px;padding:15px}.section-row{min-height:54px}.section-row strong{font-size:11px}.section-row small{font-size:9px}.field-label{font-size:9px}.field-label input,.field-label textarea{font-size:16px;min-height:44px;padding:11px}.admin-actions span{font-size:10px}.admin-sidebar>a:not(.brand){min-height:40px;display:flex;align-items:center}}
 .journey{background:radial-gradient(ellipse at 50% 0%,#112f45,#091e31 68%)}
 .journey-heading{display:grid;grid-template-columns:1fr .7fr;gap:9%;align-items:end}
 .journey-heading h2{font-size:clamp(44px,5.3vw,70px);line-height:1.04;margin:20px 0 0}

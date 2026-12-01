@@ -6,8 +6,18 @@ if (menuButton && topbar) menuButton.addEventListener('click', () => {
 });
 
 const heroVideo = document.querySelector('.hero-background-video');
-const heroVideoPlaceholder = document.querySelector('.hero-video-placeholder');
-heroVideo?.addEventListener('loadeddata', () => heroVideoPlaceholder?.classList.add('is-playing'));
+if (heroVideo) {
+  const mobileLayout = window.matchMedia('(max-width: 640px)');
+  const updateHeroVideo = () => {
+    const source = mobileLayout.matches ? heroVideo.dataset.mobileSrc : heroVideo.dataset.desktopSrc;
+    if (heroVideo.getAttribute('src') === source) return;
+    heroVideo.setAttribute('src', source);
+    heroVideo.load();
+    heroVideo.play().catch(() => {});
+  };
+  updateHeroVideo();
+  mobileLayout.addEventListener('change', updateHeroVideo);
+}
 topbar?.querySelectorAll('.nav-links a').forEach(link => link.addEventListener('click', () => {
   topbar.classList.remove('menu-open');
   menuButton?.setAttribute('aria-expanded', 'false');
