@@ -182,3 +182,16 @@ section[id]{scroll-margin-top:92px}
 .achievement-item strong{font:600 10px var(--display);color:#e5e8e2;letter-spacing:.02em}
 .achievement-item small{margin-top:4px;font-size:8px;color:#8fa2a7;letter-spacing:.07em}
 @media(max-width:640px){.board-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.person-card:last-child:nth-child(odd){grid-column:1/-1;width:calc((100% - 13px)/2);justify-self:center}.person-card .portrait{height:auto}}
+
+/* Generation 03 teaser */
+.vehicle-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.generation-image{background:#0a2031}
+.generation-status{position:absolute;top:17px;right:18px;color:#dfc391;font-size:8px;letter-spacing:.16em}
+.generation-mark{position:absolute;inset:0;display:grid;place-items:center;isolation:isolate}
+.generation-mark img{position:absolute;width:min(58%,190px);max-height:190px;object-fit:contain;opacity:.12;z-index:-1}
+.generation-mark span{color:var(--gold2);font:italic 176px/.82 var(--serif);transform:translateY(-7px)}
+.generation-card .vehicle-meta h3{font-size:23px;letter-spacing:.04em}
+.generation-card .generation-quote{margin:18px 0 13px;color:var(--gold2);font:italic 22px/1.35 var(--serif)}
+.generation-caption{color:#8fa2a8;font-size:8px;letter-spacing:.15em}
+@media(max-width:900px){.vehicle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.generation-card{grid-column:1/-1;width:calc((100% - 24px)/2);justify-self:center}}
+@media(max-width:640px){.vehicle-grid{grid-template-columns:minmax(0,1fr)}.generation-card{grid-column:auto;width:auto}.generation-image{height:270px}.generation-mark img{width:150px;max-height:155px}.generation-mark span{font-size:148px}}
