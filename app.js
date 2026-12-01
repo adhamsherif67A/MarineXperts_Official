@@ -1,0 +1,57 @@
+const menuButton = document.querySelector('.menu-toggle');
+const topbar = menuButton?.closest('.topbar');
+if (menuButton && topbar) menuButton.addEventListener('click', () => {
+  const open = topbar.classList.toggle('menu-open');
+  menuButton.setAttribute('aria-expanded', String(open));
+});
+
+const heroVideo = document.querySelector('.hero-background-video');
+const heroVideoPlaceholder = document.querySelector('.hero-video-placeholder');
+heroVideo?.addEventListener('loadeddata', () => heroVideoPlaceholder?.classList.add('is-playing'));
+topbar?.querySelectorAll('.nav-links a').forEach(link => link.addEventListener('click', () => {
+  topbar.classList.remove('menu-open');
+  menuButton?.setAttribute('aria-expanded', 'false');
+}));
+
+const revealItems = document.querySelectorAll('.intro-body,.stat-band,.vehicle-card,.recognition-card,.school-photo,.school-teaser-copy,.school-gallery-preview,.school-gallery-group,.person-card,.gallery-tile,.value-grid article');
+if ('IntersectionObserver' in window) {
+  const observer = new IntersectionObserver((entries) => entries.forEach(entry => {
+    if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
+  }), { threshold: .1 });
+  revealItems.forEach((item, index) => { item.classList.add('reveal'); item.style.transitionDelay = `${(index % 4) * 70}ms`; observer.observe(item); });
+}
+
+document.querySelectorAll('.vehicle-image').forEach(panel => {
+  const name = panel.classList.contains('image-mako') ? 'mako' : panel.classList.contains('image-orca') ? 'orca' : null;
+  if (!name) return;
+  panel.querySelector('.mini-rov')?.remove();
+  const image = document.createElement('img');
+  image.className = 'vehicle-cutout';
+  image.src = `assets/${name}.png`;
+  image.alt = `${name === 'orca' ? 'Orca' : 'Mako'}, MarineXperts remotely operated vehicle`;
+  panel.append(image);
+});
+
+const journeyTrack = document.querySelector('.journey-track');
+if (journeyTrack) {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion) {
+    journeyTrack.style.setProperty('--journey-progress', '100%');
+  } else {
+    let queued = false;
+    const updateJourneyProgress = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        const rect = journeyTrack.getBoundingClientRect();
+        const point = window.innerHeight * 0.68;
+        const progress = Math.min(1, Math.max(0, (point - rect.top) / Math.max(1, rect.height)));
+        journeyTrack.style.setProperty('--journey-progress', `${Math.round(progress * 100)}%`);
+        queued = false;
+      });
+    };
+    window.addEventListener('scroll', updateJourneyProgress, { passive: true });
+    window.addEventListener('resize', updateJourneyProgress);
+    updateJourneyProgress();
+  }
+}
