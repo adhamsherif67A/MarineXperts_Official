@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v2';
+const CACHE_NAME = 'marinexperts-site-v3';
 const CORE_FILES = [
   './',
   './index.html',
@@ -13,6 +13,7 @@ const CORE_FILES = [
   './assets/pwa-maskable-512.png',
   './assets/apple-touch-icon.png',
   './assets/marinexperts-mark-trim.png',
+  './assets/generation-mark.webp',
   './assets/mako.png',
   './assets/mako.webp',
   './assets/board-rahma.webp',
