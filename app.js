@@ -38,7 +38,7 @@ document.querySelectorAll('.vehicle-image').forEach(panel => {
   panel.querySelector('.mini-rov')?.remove();
   const image = document.createElement('img');
   image.className = 'vehicle-cutout';
-  image.src = `assets/${name}.png`;
+  image.src = name === 'mako' ? 'assets/mako.webp' : `assets/${name}.png`;
   image.alt = `${name === 'orca' ? 'Orca' : 'Mako'}, MarineXperts remotely operated vehicle`;
   panel.append(image);
 });

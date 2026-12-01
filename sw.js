@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v1';
+const CACHE_NAME = 'marinexperts-site-v2';
 const CORE_FILES = [
   './',
   './index.html',
@@ -14,6 +14,15 @@ const CORE_FILES = [
   './assets/apple-touch-icon.png',
   './assets/marinexperts-mark-trim.png',
   './assets/mako.png',
+  './assets/mako.webp',
+  './assets/board-rahma.webp',
+  './assets/board-adham.webp',
+  './assets/board-mazen.webp',
+  './assets/board-yassin.webp',
+  './assets/board-abdelrahman.webp',
+  './assets/board-mostafa.webp',
+  './assets/board-youssef.webp',
+  './assets/board-ahmed.webp',
   './assets/orca.png'
 ];
 
