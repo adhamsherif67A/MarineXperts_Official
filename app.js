@@ -16,7 +16,8 @@ if (heroVideo) {
     heroVideo.play().catch(() => {});
   };
   updateHeroVideo();
-  mobileLayout.addEventListener('change', updateHeroVideo);
+  if (mobileLayout.addEventListener) mobileLayout.addEventListener('change', updateHeroVideo);
+  else mobileLayout.addListener(updateHeroVideo);
 }
 topbar?.querySelectorAll('.nav-links a').forEach(link => link.addEventListener('click', () => {
   topbar.classList.remove('menu-open');
