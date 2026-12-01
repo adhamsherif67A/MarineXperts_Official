@@ -3,7 +3,7 @@
   "name": "MarineXperts — The Next Wave",
   "short_name": "MarineXperts",
   "description": "MarineXperts student ROV team at AAST Alamein.",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

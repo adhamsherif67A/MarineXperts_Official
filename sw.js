@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v4';
+const CACHE_NAME = 'marinexperts-site-v5';
 const CORE_FILES = [
   './',
   './index.html',
@@ -47,15 +47,23 @@ self.addEventListener('fetch', event => {
   if (/\.mp4$/i.test(url.pathname)) return;
 
   event.respondWith(
-    caches.match(request).then(cached => {
-      if (cached) return cached;
-      return fetch(request).then(response => {
+    request.mode === 'navigate'
+      ? fetch(request).then(response => {
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
         }
         return response;
-      }).catch(() => request.mode === 'navigate' ? caches.match('./index.html') : Response.error());
-    })
+      }).catch(() => caches.match(request).then(cached => cached || caches.match('./index.html')))
+      : caches.match(request).then(cached => {
+        if (cached) return cached;
+        return fetch(request).then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+          }
+          return response;
+        }).catch(() => Response.error());
+      })
   );
 });
