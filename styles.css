@@ -198,3 +198,13 @@ section[id]{scroll-margin-top:92px}
 .generation-card{scroll-margin-top:94px}
 @media(max-width:900px){.vehicle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.generation-card{grid-column:1/-1;width:100%;justify-self:stretch}}
 @media(max-width:640px){.vehicle-grid{grid-template-columns:minmax(0,1fr)}.generation-card{grid-column:auto;width:auto}.generation-image{height:270px}.generation-mark img{width:150px;max-height:155px}.generation-mark span{font-size:148px}}
+
+/* Clear, text-led navigation and school-gallery order */
+.schools-teaser{grid-template-columns:minmax(0,1fr);gap:34px;align-items:start}
+.schools-teaser .school-teaser-copy{order:0}
+.schools-teaser .school-gallery-preview{width:100%;order:1}
+.menu-toggle{font-size:10px;letter-spacing:.08em;font-weight:700}
+.achievement-item{gap:0;border-left:2px solid rgba(201,164,106,.58)}
+.drag-handle{width:12px;height:18px;background:radial-gradient(circle,#9ca7a8 1.1px,transparent 1.4px);background-size:6px 6px}
+.upload-plus{display:none}
+.recognition-card>div:first-child{padding-left:16px;border-left:2px solid rgba(201,164,106,.58)}

@@ -22,7 +22,7 @@ document.querySelector('#add-section')?.addEventListener('click', () => {
   row.className = 'section-row';
   row.draggable = true;
   const count = String((list?.children.length || 0) + 1).padStart(2, '0');
-  row.innerHTML = `<span class="drag-handle">⠿</span><span class="section-number">${count}</span><div><strong>New content section</strong><small>Photo or video · description</small></div><span class="section-type">MEDIA</span><button class="row-menu" aria-label="More options">···</button>`;
+  row.innerHTML = `<span class="drag-handle" aria-hidden="true"></span><span class="section-number">${count}</span><div><strong>New content section</strong><small>Photo or video · description</small></div><span class="section-type">MEDIA</span><button class="row-menu" aria-label="More options">···</button>`;
   list?.append(row);
   toast('Section added to this local preview.');
 });
