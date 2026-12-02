@@ -1,8 +1,9 @@
-const CACHE_NAME = 'marinexperts-site-v13';
+const CACHE_NAME = 'marinexperts-site-v14';
 const CORE_FILES = [
   './',
   './index.html',
   './schools.html',
+  './behind-the-waves.html',
   './portal.html',
   './styles.css',
   './app.js',
@@ -24,7 +25,7 @@ const CORE_FILES = [
   './assets/board-mostafa.webp',
   './assets/board-youssef.webp',
   './assets/board-ahmed.webp',
-  './assets/orca.png',
+  './assets/orca.webp',
   './assets/sponsor-makers-electronics.png',
   './assets/sponsor-solidworks.png',
   './assets/sponsor-synthesis-3d.png',

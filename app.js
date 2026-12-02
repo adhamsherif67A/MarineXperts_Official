@@ -1,3 +1,10 @@
+const navigationEntry = performance.getEntriesByType('navigation')[0];
+if (navigationEntry?.type === 'reload') {
+  history.scrollRestoration = 'manual';
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  window.scrollTo(0, 0);
+}
+
 const menuButton = document.querySelector('.menu-toggle');
 const topbar = menuButton?.closest('.topbar');
 const setMenuOpen = open => {
@@ -46,7 +53,7 @@ document.querySelectorAll('.vehicle-image').forEach(panel => {
   panel.querySelector('.mini-rov')?.remove();
   const image = document.createElement('img');
   image.className = 'vehicle-cutout';
-  image.src = name === 'mako' ? 'assets/mako.webp' : `assets/${name}.png`;
+  image.src = name === 'mako' ? 'assets/mako.webp' : 'assets/orca.webp';
   image.alt = `${name === 'orca' ? 'Orca' : 'Mako'}, MarineXperts remotely operated vehicle`;
   panel.append(image);
 });
