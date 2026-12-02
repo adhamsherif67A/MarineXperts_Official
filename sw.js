@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v11';
+const CACHE_NAME = 'marinexperts-site-v12';
 const CORE_FILES = [
   './',
   './index.html',
@@ -24,11 +24,15 @@ const CORE_FILES = [
   './assets/board-mostafa.webp',
   './assets/board-youssef.webp',
   './assets/board-ahmed.webp',
-  './assets/orca.png'
+  './assets/orca.png',
+  './assets/sponsor-makers-electronics.png',
+  './assets/sponsor-solidworks.png',
+  './assets/sponsor-synthesis-3d.png'
 ];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_FILES)));
+  const requests = CORE_FILES.map(file => new Request(new URL(file, self.registration.scope), { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(requests)));
   self.skipWaiting();
 });
 
