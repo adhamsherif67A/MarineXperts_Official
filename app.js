@@ -1,9 +1,20 @@
 const menuButton = document.querySelector('.menu-toggle');
 const topbar = menuButton?.closest('.topbar');
-if (menuButton && topbar) menuButton.addEventListener('click', () => {
-  const open = topbar.classList.toggle('menu-open');
+const setMenuOpen = open => {
+  if (!menuButton || !topbar) return;
+  topbar.classList.toggle('menu-open', open);
   menuButton.setAttribute('aria-expanded', String(open));
-});
+  menuButton.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+};
+if (menuButton && topbar) {
+  menuButton.addEventListener('click', () => setMenuOpen(!topbar.classList.contains('menu-open')));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && topbar.classList.contains('menu-open')) {
+      setMenuOpen(false);
+      menuButton.focus();
+    }
+  });
+}
 
 const heroVideo = document.querySelector('.hero-background-video');
 if (heroVideo) {
@@ -19,10 +30,7 @@ if (heroVideo) {
   if (mobileLayout.addEventListener) mobileLayout.addEventListener('change', updateHeroVideo);
   else mobileLayout.addListener(updateHeroVideo);
 }
-topbar?.querySelectorAll('.nav-links a').forEach(link => link.addEventListener('click', () => {
-  topbar.classList.remove('menu-open');
-  menuButton?.setAttribute('aria-expanded', 'false');
-}));
+topbar?.querySelectorAll('.nav-links a').forEach(link => link.addEventListener('click', () => setMenuOpen(false)));
 
 const revealItems = document.querySelectorAll('.intro-body,.stat-band,.vehicle-card,.recognition-card,.school-photo,.school-teaser-copy,.school-gallery-preview,.school-gallery-group,.person-card,.gallery-tile,.value-grid article');
 if ('IntersectionObserver' in window) {
