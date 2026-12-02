@@ -212,12 +212,12 @@ section[id]{scroll-margin-top:92px}
 /* Sponsors and contact links */
 .sponsors{background:#0a2033}
 .sponsor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:40px}
-.sponsor-card{min-width:0;min-height:230px;margin:0;padding:18px;border:1px solid rgba(217,226,229,.15);background:rgba(255,255,255,.025);display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:15px;transition:transform .2s,border-color .2s}
+.sponsor-card{min-width:0;min-height:240px;margin:0;padding:20px;border:1px solid rgba(217,226,229,.15);background:rgba(255,255,255,.025);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:16px;transition:transform .2s,border-color .2s}
 .sponsor-card:hover{transform:translateY(-3px);border-color:rgba(224,195,145,.52)}
-.sponsor-logo{width:100%;height:150px;padding:14px;display:grid;place-items:center;background:#f4f3ef}
-.sponsor-logo img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+.sponsor-logo{width:100%;height:150px;flex:0 0 150px;padding:14px;display:grid;place-items:center;background:#f4f3ef}
+.sponsor-logo img{display:block;max-width:90%;max-height:100px;object-fit:contain}
 .sponsor-synthesis .sponsor-logo{background:#0b2338;border:1px solid rgba(217,226,229,.12)}
-.sponsor-card figcaption{color:#d7dfdd;font-size:10px;letter-spacing:.12em;text-align:center}
+.sponsor-card figcaption{min-height:2.5em;display:grid;place-items:center;color:#d7dfdd;font-size:10px;line-height:1.5;letter-spacing:.12em;text-align:center}
 .connect{display:grid;grid-template-columns:.9fr 1.1fr;gap:48px;align-items:center;background:#061522;border-top:1px solid rgba(217,226,229,.1)}
 .connect-copy h2{font-size:clamp(38px,5vw,60px);line-height:1.05;margin:20px 0 14px}
 .connect-copy h2 em{color:var(--gold2);font-family:var(--serif);font-weight:400}
@@ -233,5 +233,5 @@ section[id]{scroll-margin-top:92px}
 .social-link svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .social-link:nth-of-type(2) svg path,.social-link:nth-of-type(3) svg path{fill:currentColor;stroke:none}
 .social-link svg .social-fill{fill:currentColor;stroke:none}
-@media(max-width:900px){.sponsor-grid{gap:12px}.sponsor-card{padding:14px;min-height:205px}.sponsor-logo{height:130px}.connect{gap:30px}}
-@media(max-width:640px){.sponsor-grid{grid-template-columns:1fr;gap:12px;margin-top:28px}.sponsor-card{min-height:190px;padding:14px}.sponsor-logo{height:124px}.connect{grid-template-columns:1fr;gap:26px}.social-links{gap:8px}.social-link{flex:1 1 auto;justify-content:center;padding:10px 9px}}
+@media(max-width:900px){.sponsor-grid{gap:12px}.sponsor-card{padding:14px;min-height:220px;gap:14px}.sponsor-logo{height:130px;flex-basis:130px}.sponsor-logo img{max-height:90px}.connect{gap:30px}}
+@media(max-width:640px){.sponsor-grid{grid-template-columns:1fr;gap:12px;margin-top:28px}.sponsor-card{min-height:205px;padding:14px}.sponsor-logo{height:124px;flex-basis:124px}.connect{grid-template-columns:1fr;gap:26px}.social-links{gap:8px}.social-link{flex:1 1 auto;justify-content:center;padding:10px 9px}}
