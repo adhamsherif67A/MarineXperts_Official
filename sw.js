@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v16';
+const CACHE_NAME = 'marinexperts-site-v17';
 const CORE_FILES = [
   './',
   './index.html',
@@ -31,9 +31,8 @@ const CORE_FILES = [
   './assets/sponsor-synthesis-3d.png',
   './assets/sponsor-ansys.png',
   './assets/sponsor-altium.png',
-  './assets/behind-waves-frame-01.webp',
-  './assets/behind-waves-frame-02.webp',
-  './assets/behind-waves-frame-03.webp'
+  './assets/behind-waves-orca.webp',
+  './assets/behind-waves-mako.webp'
 ];
 
 self.addEventListener('install', event => {
