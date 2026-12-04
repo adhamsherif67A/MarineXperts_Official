@@ -52,7 +52,7 @@ if (campaignImpact && campaignCounters.length) {
     }));
     counters.forEach(({ element, suffix }) => { element.textContent = `0${suffix}`; });
     const startedAt = performance.now();
-    const duration = 950;
+    const duration = 4200;
     const update = now => {
       const progress = Math.min((now - startedAt) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 4);
