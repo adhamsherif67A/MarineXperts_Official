@@ -37,6 +37,45 @@ if (heroVideo) {
   if (mobileLayout.addEventListener) mobileLayout.addEventListener('change', updateHeroVideo);
   else mobileLayout.addListener(updateHeroVideo);
 }
+
+const campaignImpact = document.querySelector('.campaign-impact');
+const campaignCounters = [...document.querySelectorAll('[data-count-up]')];
+if (campaignImpact && campaignCounters.length) {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const startCampaignCount = () => {
+    if (reducedMotion) return;
+    const formatter = new Intl.NumberFormat();
+    const counters = campaignCounters.map(element => ({
+      element,
+      target: Number(element.dataset.target),
+      suffix: element.dataset.suffix || ''
+    }));
+    counters.forEach(({ element, suffix }) => { element.textContent = `0${suffix}`; });
+    const startedAt = performance.now();
+    const duration = 950;
+    const update = now => {
+      const progress = Math.min((now - startedAt) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 4);
+      counters.forEach(({ element, target, suffix }) => {
+        element.textContent = `${formatter.format(Math.floor(target * eased))}${suffix}`;
+      });
+      if (progress < 1) requestAnimationFrame(update);
+    };
+    requestAnimationFrame(update);
+  };
+  if ('IntersectionObserver' in window) {
+    const campaignObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        campaignObserver.disconnect();
+        startCampaignCount();
+      }
+    }, { threshold: .2 });
+    campaignObserver.observe(campaignImpact);
+  } else {
+    startCampaignCount();
+  }
+}
+
 topbar?.querySelectorAll('.nav-links a').forEach(link => link.addEventListener('click', () => setMenuOpen(false)));
 
 const revealItems = document.querySelectorAll('.intro-body,.stat-band,.vehicle-card,.recognition-card,.school-photo,.school-teaser-copy,.school-gallery-preview,.school-gallery-group,.person-card,.gallery-tile,.value-grid article');
