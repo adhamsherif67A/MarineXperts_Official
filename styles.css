@@ -335,5 +335,5 @@ section[id]{scroll-margin-top:92px}
 .admin-body .board-loading .brand{margin-bottom:26px}
 .admin-body .board-loading p{max-width:520px;text-align:center;color:#bdc8cc;font-size:12px;line-height:1.7}
 .admin-body .board-loading .board-gate-status.is-error{color:#f1b3a5}
-.media-manager-card iframe.media-manager-preview{border:0}
+.media-manager-card video.media-manager-preview{object-fit:contain}
 .media-pending-preview{display:grid;place-items:center;padding:5px;text-align:center;color:#61747c;font-size:8px;line-height:1.4}

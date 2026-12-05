@@ -16,12 +16,15 @@
       "migrations_dir": "worker/migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "marine-xperts-media"
+    }
+  ],
   "vars": {
     "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_TEAM.cloudflareaccess.com",
     "ACCESS_AUD": "REPLACE_WITH_ACCESS_APPLICATION_AUD",
-    "CF_ACCOUNT_ID": "REPLACE_WITH_CLOUDFLARE_ACCOUNT_ID",
-    "CF_IMAGES_ACCOUNT_HASH": "REPLACE_WITH_IMAGES_ACCOUNT_HASH",
-    "STREAM_CUSTOMER_CODE": "REPLACE_WITH_STREAM_CUSTOMER_CODE",
     "PUBLIC_SITE_ORIGIN": "https://REPLACE_WITH_GITHUB_PAGES_HOST"
   }
 }

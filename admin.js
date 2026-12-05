@@ -73,7 +73,7 @@ function renderApp() {
               <span class="upload-plus" aria-hidden="true">+</span><strong>Drop files here or browse</strong>
               <small>HEIC, JPG, PNG, MOV or MP4 · Images up to 10 MB, videos up to 50 MB each</small>
             </label>
-            <p class="admin-help">HEIC images and MOV videos are accepted. Cloudflare converts them for browser-compatible delivery; HEIC may not preview in your browser before upload. Videos may take a little time to process before they can be published.</p>
+            <p class="admin-help">HEIC and MOV files are stored unchanged. Browser support varies; convert them to JPG or MP4 first for reliable cross-browser display. Only published media is publicly delivered.</p>
             <div class="upload-queue" id="upload-queue"></div>
             <button class="admin-button admin-button-wide" id="upload-button" type="button" disabled>Upload queued files</button>
             <p class="admin-status" id="upload-status" role="status" aria-live="polite"></p>
@@ -208,12 +208,12 @@ function renderMedia() {
     card.className = 'media-manager-card';
     let preview;
     if (item.upload_status === 'ready' && item.media_type === 'video') {
-      preview = document.createElement('iframe');
+      preview = document.createElement('video');
       preview.src = item.delivery_url;
       preview.title = item.caption || `${item.filename} preview`;
-      preview.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
-      preview.allowFullscreen = true;
-      preview.loading = 'lazy';
+      preview.controls = true;
+      preview.playsInline = true;
+      preview.preload = 'metadata';
     } else if (item.upload_status === 'ready') {
       preview = document.createElement('img');
       preview.src = item.delivery_url;
@@ -293,6 +293,14 @@ function enqueueFiles(files) {
       file,
       extension,
       mediaType,
+      mimeType: ({
+        heic: 'image/heic',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        mov: 'video/quicktime',
+        mp4: 'video/mp4',
+      })[extension],
       galleryKey: selectedGallery,
       caption: file.name.replace(/\.[^.]+$/, ''),
       altText: '',
@@ -380,17 +388,19 @@ async function uploadQueuedFiles() {
         item.uploadUrl = reservation.uploadUrl;
       }
       if (!item.uploaded) {
-        const formData = new FormData();
-        formData.append('file', item.file);
-        const response = await fetch(item.uploadUrl, { method: 'POST', body: formData });
-        let providerResult = {};
+        const response = await fetch(item.uploadUrl, {
+          method: 'PUT',
+          headers: { 'content-type': item.mimeType },
+          body: item.file,
+        });
+        let uploadResult = {};
         try {
-          providerResult = await response.json();
+          uploadResult = await response.json();
         } catch {
           if (response.ok) throw new Error('The upload service returned an unreadable response.');
         }
-        if (!response.ok || providerResult.success === false) {
-          throw new Error(providerResult.errors?.[0]?.message || `Upload failed (${response.status}).`);
+        if (!response.ok) {
+          throw new Error(uploadResult.error || `Upload failed (${response.status}).`);
         }
         item.uploaded = true;
       }

@@ -1,0 +1,12 @@
+{
+  "name": "marinexperts-board-studio",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build:worker-assets": "python scripts/build-worker-assets.py",
+    "test": "node --test worker/test/index.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

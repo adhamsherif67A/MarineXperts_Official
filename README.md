@@ -8,84 +8,71 @@ Open `index.html` for the public homepage, `schools.html` for the school galleri
 
 ## Board Studio security and media
 
-Cloudflare Access protects the Worker’s `/admin*` and `/api/board*` paths. The Worker independently validates each Access JWT signature, issuer, expiration, and Access audience, then checks the verified email against the private `BOARD_EMAILS` Worker secret before returning the admin HTML or handling a board action. The public website uses only the read-only `/api/public/gallery` route, which selects published and ready media. D1 is accessed only through the Worker; no client credentials or public upload preset are used.
+The private Board Studio is served by the Cloudflare Worker at `/admin`; it is excluded from GitHub Pages. Cloudflare Access protects `/admin*` and `/api/board*`. The Worker independently verifies the Access JWT, then enforces the private `BOARD_EMAILS` allowlist. The R2 bucket is private: public delivery goes through Worker routes that only return published, ready records from D1. No public upload preset or client-side Cloudflare credential is used.
 
-Use the two board email addresses already provided when creating the Access policies and setting `BOARD_EMAILS`. Enter them in Cloudflare’s dashboard and secret prompt only; do not put them in this repository, a Pages variable, or public documentation.
+The admin mirrors the three school mosaics and the Behind the Waves gallery. It accepts HEIC/JPG/PNG images up to 10 MB and MOV/MP4 videos up to 50 MB. Files are stored unchanged; HEIC and MOV browser playback support varies. Convert those sources to JPG or MP4 before upload when reliable cross-browser display is required. Only published media is publicly delivered; a browser may retain an already fetched asset briefly after unpublishing.
 
-Board Studio mirrors the three school mosaics and the Behind the Waves gallery. It accepts HEIC/JPG/PNG images up to 10 MB and MOV/MP4 videos up to 50 MB. Cloudflare Images and Stream provide browser-compatible transformed delivery. Video upload URLs expire after 15 minutes; Stream processing can take a short while. The Worker verifies the stored video size before allowing publication and removes an upload reported above 50 MB. Stream video duration is limited to 30 minutes. Unpublished media is not returned by the public API. A delivery URL already issued may remain usable for up to one hour after unpublishing.
+The Worker enforces project caps of 1 GiB active storage, 100,000 R2 Class A operations, and 1,000,000 R2 Class B operations per month. Cloudflare currently advertises an R2 free allowance of 10 GB-month storage, 1 million Class A operations, and 10 million Class B operations, shared account-wide. These project caps protect only this project; other account usage can exhaust the shared allowance and cause charges if billing is enabled. Cloudflare does not provide a per-bucket hard billing cap. Therefore this setup cannot guarantee $0 without checking the account’s remaining allowance and billing settings first. Do not create the bucket or deploy until you confirm the account-wide free allowance is available and no charge can be incurred. No paid Images or Stream products are used.
+
+Use the two board email addresses already provided in both Cloudflare Access policies and the `BOARD_EMAILS` secret. Enter them only in Cloudflare; never put them in this repository, Pages variables, or public documentation.
 
 ## Cloudflare setup
 
-The project scaffolds the Worker and Pages integration but cannot provision Cloudflare resources or deploy without your Cloudflare account. You signed in to Cloudflare with GitHub; continue in that account’s dashboard and terminal. Do not send API tokens or signing keys in chat.
-
-### 1. Create the D1 database and prepare Worker values
-
-From the repository root, authorize Wrangler (it may open a browser to sign in to the Cloudflare account):
+Wrangler is a project development dependency. From the repository root, sign in with only the permissions needed for this Worker and D1:
 
 ```powershell
-npx wrangler login
+npm install
+npm test
+npx wrangler login --scopes account:read --scopes user:read --scopes workers_scripts:write --scopes d1:write
 ```
 
-In the Cloudflare dashboard, open **Workers & Pages → D1 SQL Database**, create a database named `marine-xperts-media`, and copy its database ID.
+If Wrangler's browser authorization does not return to the terminal, the login is incomplete; `npx wrangler whoami` must succeed before deployment. Do not approve billing permissions or add a payment method for this project.
 
-In the root `wrangler.jsonc`, replace:
+### 1. Confirm account cost limits, then create storage
 
-- `d1_databases[0].database_id` with the ID returned by Wrangler.
-- `ACCESS_TEAM_DOMAIN` with the team’s `<team>.cloudflareaccess.com` domain (no scheme).
-- `ACCESS_AUD` with the audience tags for both Access applications created in step 4, separated by commas.
-- `CF_ACCOUNT_ID` with the Cloudflare account ID.
-- `CF_IMAGES_ACCOUNT_HASH` with the Images delivery account hash.
-- `STREAM_CUSTOMER_CODE` with the Stream customer code used in `customer-<code>.cloudflarestream.com`.
-- `PUBLIC_SITE_ORIGIN` with the public website’s **origin only**, such as `https://<account>.github.io` or `https://<your-custom-domain>` (no repository path or trailing slash).
+In the Cloudflare dashboard, first check the account’s current R2 usage and billing configuration. The free allowance is shared with every bucket and project in that account. If available free usage and zero-charge controls cannot be confirmed, stop here; do not create or upload media to R2.
 
-Enable Cloudflare Images and Stream in the account. In Images, create or retain the `public` delivery variant and ensure it does **not** bypass signed-URL requirements. Find the Images signing key in the Images settings; it is a private Worker secret, not the Images account hash. Cloudflare Stream ingests and transcodes the uploaded MOV/MP4 videos.
+After confirming the free allowance, create:
 
-Create a Cloudflare API token scoped to this account with **Cloudflare Images:Edit** and **Stream:Edit** permissions. Keep the token private.
+- A D1 database named `marine-xperts-media` under **Workers & Pages → D1 SQL Database**; copy its database ID into `d1_databases[0].database_id` in `wrangler.jsonc`.
+- A private R2 bucket named `marine-xperts-media` under **R2 Object Storage**. Do not enable a public bucket URL or add an open upload policy; the Worker binding is `MEDIA_BUCKET`.
 
-### 2. Apply the database migration and deploy the Worker
+The `wrangler.jsonc` values to fill are `database_id`, `ACCESS_TEAM_DOMAIN` (the `<team>.cloudflareaccess.com` team domain), `ACCESS_AUD` (the audience tags for the two Access applications below, comma-separated), and `PUBLIC_SITE_ORIGIN` (the exact public website origin, without a repository path or trailing slash).
 
-Build the private Worker asset directory, apply the D1 migration remotely, and deploy. The build script recreates the ignored `worker-assets/` output; make changes in the source files, not that generated folder.
+### 2. Apply the migration and deploy the Worker
+
+Build the private admin assets, apply the D1 schema, and deploy:
 
 ```powershell
-python scripts/build-worker-assets.py
+npm run build:worker-assets
 npx wrangler d1 migrations apply marine-xperts-media --remote
 npx wrangler deploy
 ```
 
-Wrangler prints the Worker URL, normally `https://marinexperts-board-studio.<workers-subdomain>.workers.dev`. Keep this URL for the Access application and public-site configuration. The Worker uses the D1 binding in `wrangler.jsonc`; do not expose D1 credentials to the browser.
+The deployment prints the Worker URL, typically `https://marinexperts-board-studio.<workers-subdomain>.workers.dev`. The Worker needs only the D1 and R2 bindings in `wrangler.jsonc`; it does not need Images/Stream credentials or a Cloudflare API token.
 
-### 3. Add Worker secrets
-
-Run each command from the repository root. Wrangler prompts for the value without requiring it in a command-line argument:
+Add the private board allowlist at Wrangler’s prompt:
 
 ```powershell
-npx wrangler secret put CF_API_TOKEN
-npx wrangler secret put CF_IMAGES_SIGNING_KEY
 npx wrangler secret put BOARD_EMAILS
 ```
 
-Enter the Cloudflare API token and Images signing key at their prompts. For `BOARD_EMAILS`, enter both approved board email addresses on one line, separated by commas. Use the same two addresses in both Access policies in the next step. These secret values stay in Cloudflare and are never written to tracked files.
+Enter both approved board addresses, separated by commas. The secret is stored by Cloudflare and never in tracked files.
 
-### 4. Protect the admin and board API with Cloudflare Access
+### 3. Restrict the admin with Cloudflare Access
 
-In **Zero Trust → Settings → Authentication**, enable **One-time PIN** if it is not already enabled. Then go to **Access → Applications** and create two **Self-hosted** applications using the Worker hostname printed in step 2:
+In **Zero Trust → Settings → Authentication**, enable **One-time PIN**. Under **Access → Applications**, create two **Self-hosted** applications for the Worker hostname:
 
-1. Application name `MarineXperts Board Studio`; public hostname `<worker-hostname>`; path `/admin*`.
-2. Application name `MarineXperts Board API`; the same hostname; path `/api/board*`.
+1. `MarineXperts Board Studio`, path `/admin*`.
+2. `MarineXperts Board API`, path `/api/board*` (this includes private uploads and previews).
 
-For each application, create an **Allow** policy that includes the two board email addresses already provided. Enable **One-time PIN** as the login method. Do not add a public, everyone, or organization-wide bypass policy. Do **not** create an Access application for `/api/public/gallery`; that route is intentionally public and read-only.
+For both applications, add an **Allow** policy containing only the two supplied board email addresses, and enable One-time PIN. Do not add public, everyone, or organization-wide bypass policies. Leave `/api/public/gallery` and `/api/public/media/*` public; the Worker enforces published-only delivery.
 
-Copy the **Application Audience (AUD) Tag** from each application into `ACCESS_AUD` in `wrangler.jsonc`, separated by a comma. Set `ACCESS_TEAM_DOMAIN` to the team domain shown in Zero Trust. The Worker accepts only those configured audience tags and still applies its own email allowlist check. Redeploy after editing the config:
+Copy both application AUD tags into `ACCESS_AUD`, set `ACCESS_TEAM_DOMAIN`, and redeploy with `npx wrangler deploy`. Access policy membership and the Worker `BOARD_EMAILS` secret are independent checks.
 
-```powershell
-npx wrangler deploy
-```
+### 4. Configure and publish the public site
 
-The Access policies and Worker secret are separate checks; the same approved emails must be present in both places.
-
-### 5. Configure the public GitHub Pages site
-
-Edit `assets/site-config.js` and set:
+Set the public Worker origin and Pages URL in `assets/site-config.js`:
 
 ```js
 window.MX_CONFIG = Object.freeze({
@@ -94,26 +81,20 @@ window.MX_CONFIG = Object.freeze({
 });
 ```
 
-Use the actual Worker URL and Pages URL for the repository (or your chosen custom domain). `mediaApiUrl` is the Worker origin with no trailing slash; `publicSiteUrl` is the public site URL and may include the repository path. The exact origin of `publicSiteUrl` must match `PUBLIC_SITE_ORIGIN` in `wrangler.jsonc`. These two URLs are public configuration; never put the API token, Images signing key, or board email list here.
+`mediaApiUrl` has no trailing slash. `publicSiteUrl` may include the repository path; its origin must match `PUBLIC_SITE_ORIGIN` in `wrangler.jsonc`. These values are public, but the board email list is not.
 
-Rebuild and redeploy the Worker so its private admin shell receives the updated site URL, then configure Pages:
+Rebuild and redeploy the Worker so its private admin shell receives the current config:
 
 ```powershell
-python scripts/build-worker-assets.py
+npm run build:worker-assets
 npx wrangler deploy
 ```
 
-In the repository’s GitHub settings, enable **Pages → Build and deployment → GitHub Actions**. The workflow in `.github/workflows/deploy-pages.yml` deploys the public static pages and deliberately excludes `admin.html` and `admin.js`. When ready, publish the repository changes to the configured branch, then open **Actions → Deploy public MarineXperts site → Run workflow** to publish the Pages site.
+In GitHub repository settings, enable **Pages → Build and deployment → GitHub Actions**. `.github/workflows/deploy-pages.yml` publishes the static public pages and excludes `admin.html` and `admin.js`. Run **Actions → Deploy public MarineXperts site** after the repository changes are on the configured branch.
 
-### 6. Open Board Studio
+### 5. Board access
 
-After both deployments and the Access applications are configured, send board members the Worker admin link:
-
-```text
-https://<worker-hostname>/admin
-```
-
-They sign in using the approved email address and the One-time PIN Cloudflare emails them. Members who are not present in both Access policies and the Worker `BOARD_EMAILS` secret receive no admin page or board API access. The public site continues to work without signing in and can only display published media.
+Only after the Worker, Pages site, and Access policies are deployed, share `https://<worker-hostname>/admin` with board members. They sign in with an approved email and the emailed One-time PIN. Non-board members cannot receive the admin shell or use board actions. The admin URL is not live until those external setup steps are completed.
 
 ## Installable website
 

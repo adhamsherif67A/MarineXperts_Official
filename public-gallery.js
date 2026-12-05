@@ -16,23 +16,15 @@ async function loadPublishedMedia() {
 }
 
 function mediaElement(item, className) {
-  if (item.media_type === 'video' && className === 'managed-preview-media') {
-    const poster = document.createElement('img');
-    poster.className = className;
-    poster.src = item.poster_url;
-    poster.alt = item.caption || '';
-    poster.loading = 'lazy';
-    return poster;
-  }
   if (item.media_type === 'video') {
-    const frame = document.createElement('iframe');
-    frame.className = className;
-    frame.src = item.delivery_url;
-    frame.title = item.caption || 'MarineXperts gallery video';
-    frame.allow = 'accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture';
-    frame.allowFullscreen = true;
-    frame.loading = 'lazy';
-    return frame;
+    const video = document.createElement('video');
+    video.className = className;
+    video.src = item.delivery_url;
+    video.title = item.caption || 'MarineXperts gallery video';
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    return video;
   }
   const image = document.createElement('img');
   image.className = className;

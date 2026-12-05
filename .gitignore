@@ -1,1 +1,3 @@
 /worker-assets/
+/node_modules/
+/.wrangler/
