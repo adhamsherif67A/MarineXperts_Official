@@ -97,6 +97,15 @@ document.querySelectorAll('.vehicle-image').forEach(panel => {
   panel.append(image);
 });
 
+if (document.querySelector('.school-mosaic,.school-gallery-preview,.behind-waves-mosaic')) {
+  const mediaConfig = document.createElement('script');
+  mediaConfig.src = 'assets/site-config.js';
+  mediaConfig.onload = () => import('./public-gallery.js').catch(error => {
+    console.error('Gallery media renderer could not start:', error);
+  });
+  document.head.append(mediaConfig);
+}
+
 const journeyTrack = document.querySelector('.journey-track');
 if (journeyTrack) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v25';
+const CACHE_NAME = 'marinexperts-site-v27';
 const CORE_FILES = [
   './',
   './index.html',
@@ -7,12 +7,14 @@ const CORE_FILES = [
   './portal.html',
   './styles.css',
   './app.js',
+  './public-gallery.js',
   './pwa.js',
   './manifest.webmanifest',
   './assets/pwa-icon-192.png',
   './assets/pwa-icon-512.png',
   './assets/pwa-maskable-512.png',
   './assets/apple-touch-icon.png',
+  './assets/site-config.js',
   './assets/marinexperts-mark-trim.png',
   './assets/generation-mark.webp',
   './assets/mako.png',
