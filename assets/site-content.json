@@ -1,6 +1,83 @@
 {
   "version": 1,
-  "sections": {},
-  "order": [],
+  "sections": {
+    "hero": {
+      "text": "Engineering\nthe",
+      "accent": "next wave.",
+      "breakBeforeAccent": false,
+      "body": "Founded by students at AAST Alamein, we design and build underwater robots, then bring hands-on engineering into classrooms across our community."
+    },
+    "campaign": {
+      "text": "Inspiring",
+      "accent": "the next wave.",
+      "breakBeforeAccent": false
+    },
+    "intro": {
+      "text": "Curiosity is our",
+      "accent": "deepest resource.",
+      "breakBeforeAccent": true,
+      "body": "MarineXperts began in 2024 at the Arab Academy for Science and Technology’s Alamein branch. We are a student team bringing ideas from different fields together to design, build and pilot remotely operated vehicles for underwater exploration."
+    },
+    "journey": {
+      "text": "Every build moves",
+      "accent": "us forward.",
+      "breakBeforeAccent": true,
+      "body": "We started in 2024 with a team and a goal: build an ROV together. Since then, Mako and Orca have marked two steps in that work, bringing new experience, competition results and lessons to carry forward."
+    },
+    "vehicles": {
+      "text": "Three generations.",
+      "accent": "One deeper mission.",
+      "breakBeforeAccent": true,
+      "body": "Each generation carries our team’s engineering forward and opens the door to what comes next."
+    },
+    "recognition": {
+      "text": "Our work reaches",
+      "accent": "new depths.",
+      "breakBeforeAccent": true,
+      "body": "In 2025, MarineXperts entered IEEE HKN’s YESIST12 with a project beyond our ROV competitions. We earned second place and qualified for the finals in Malaysia — recognition that opened another path for our team’s work."
+    },
+    "school-visits": {
+      "text": "Inspiring the",
+      "accent": "next wave.",
+      "breakBeforeAccent": true,
+      "body": "We’ve visited International Liberty Schools, Future Language Schools and Zahraa American School to introduce students across different grades to our student ROV team. The sessions bring the robot and its ideas into the classroom, with hands-on workshops that let students explore underwater robotics for themselves. Open the gallery to revisit each school visit."
+    },
+    "behind-the-waves": {
+      "text": "Behind",
+      "accent": "the waves.",
+      "breakBeforeAccent": true,
+      "body": "Step behind the scenes with our team as we work together on our ROVs."
+    },
+    "board": {
+      "text": "Meet our",
+      "accent": "board.",
+      "breakBeforeAccent": false,
+      "body": "Nine student leaders help guide MarineXperts across the technical and organizational sides of the team. Their work connects the people, systems and planning behind every build."
+    },
+    "sponsors": {
+      "text": "Built with",
+      "accent": "our supporters.",
+      "breakBeforeAccent": false,
+      "body": "We’re grateful to the organizations helping our students turn ideas into underwater engineering."
+    },
+    "closing": {
+      "text": "There’s more",
+      "accent": "beneath the surface.",
+      "breakBeforeAccent": true
+    }
+  },
+  "order": [
+    "hero",
+    "campaign",
+    "intro",
+    "journey",
+    "vehicles",
+    "recognition",
+    "school-visits",
+    "behind-the-waves",
+    "board",
+    "sponsors",
+    "closing"
+  ],
   "media": {}
 }
