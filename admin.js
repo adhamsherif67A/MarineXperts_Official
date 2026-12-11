@@ -81,6 +81,8 @@ const state = {
   behindPhotoCount: 0,
   swSource: '',
   photo: null,
+  photoBlob: null,
+  photoExt: 'webp',
   video: null
 };
 
@@ -141,10 +143,31 @@ function commitLink(sha) {
 }
 
 class ApiError extends Error {
-  constructor(status, context) {
-    super(describeApiError(status, context));
+  constructor(status, context, detail = '') {
+    super(detail ? `${describeApiError(status, context)} (GitHub said: ${detail})` : describeApiError(status, context));
     this.status = status;
   }
+}
+
+// GitHub explains refusals in the body; keep the sentence so the studio can show
+// it instead of guessing between permission, rate limit and scope.
+async function apiDetail(response) {
+  try {
+    const body = await response.clone().json();
+    return body && body.message ? String(body.message) : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+// A refused token is not a save failure: the session is gone, so go back to the
+// gate and ask for the token again rather than leaving him staring at GitHub's
+// wording.
+function sessionEnded(error) {
+  if (!(error instanceof ApiError) || error.status !== 401) return false;
+  signOut();
+  setStatus($('studio-signin-status'), 'Your session ended. Paste the token again.', 'error');
+  return true;
 }
 
 async function api(path, init = {}) {
@@ -247,7 +270,7 @@ async function loadRepoState() {
         state.saved = null;
       }
     } else if (contentResponse.status !== 404) {
-      throw new ApiError(contentResponse.status, 'load');
+      throw new ApiError(contentResponse.status, 'load', await apiDetail(contentResponse));
     }
 
     state.working = mergeContent(state.live, state.saved);
@@ -257,7 +280,14 @@ async function loadRepoState() {
     updateVideoUi();
     setStatus(status, '');
   } catch (error) {
-    setStatus(status, error instanceof ApiError ? error.message : 'The live page could not be loaded. Reload to try again.', 'error');
+    const message = error instanceof ApiError ? error.message : 'The live page could not be loaded. Reload to try again.';
+    setStatus(status, message, 'error');
+    // The content status lives inside one tab, so an empty Header or Videos tab
+    // would say nothing at all. Say it at the top of the studio too.
+    const notice = $('studio-notice');
+    notice.hidden = false;
+    notice.textContent = message;
+    sessionEnded(error);
   }
 }
 
@@ -592,7 +622,7 @@ function updatePresetNote() {
 function updatePathHint() {
   const preset = currentPreset();
   const name = $('studio-photo-name').value || 'photo';
-  const path = assetPathFor(preset.key, name, state.assetPaths);
+  const path = assetPathFor(preset.key, name, state.assetPaths, state.photoExt);
   $('studio-path-hint').textContent = path;
   $('studio-fact-path').textContent = path;
   return path;
@@ -628,6 +658,8 @@ async function renderPreview() {
     frame.classList.remove('has-image');
     $('studio-fact-size').textContent = '—';
     $('studio-fact-bytes').textContent = '—';
+    state.photoBlob = null;
+    state.photoExt = 'webp';
     $('studio-photo-submit').disabled = true;
     return;
   }
@@ -647,15 +679,41 @@ async function renderPreview() {
   context.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
   frame.classList.add('has-image');
   $('studio-fact-size').textContent = `${preset.width} × ${preset.height}`;
-  const blob = await canvasToBlob(canvas, preset.quality);
-  $('studio-fact-bytes').textContent = blob ? `${formatBytes(blob.size)} (webp)` : '—';
+  const encoded = await canvasToBlob(canvas, preset.quality);
+  state.photoBlob = encoded ? encoded.blob : null;
+  state.photoExt = encoded ? encoded.ext : 'webp';
+  $('studio-fact-bytes').textContent = encoded ? `${formatBytes(encoded.blob.size)} (${encoded.ext})` : '—';
   updatePathHint();
-  $('studio-photo-submit').disabled = !state.canWrite || !blob;
+  $('studio-photo-submit').disabled = !state.canWrite || !encoded;
 }
+
+// Safari, on iPad and Mac alike, cannot encode webp from a canvas: it quietly
+// hands back a jpeg or png whatever you ask for. So ask for the formats in turn
+// and keep whichever one the browser really produced, rather than refusing to
+// save at all.
+const PHOTO_FORMATS = [
+  ['image/webp', 'webp'],
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png']
+];
 
 function canvasToBlob(canvas, quality) {
   return new Promise(resolve => {
-    canvas.toBlob(blob => resolve(blob && blob.type === 'image/webp' ? blob : null), 'image/webp', quality);
+    const attempt = index => {
+      if (index >= PHOTO_FORMATS.length) {
+        resolve(null);
+        return;
+      }
+      const [type, ext] = PHOTO_FORMATS[index];
+      canvas.toBlob(blob => {
+        if (blob && blob.type === type) {
+          resolve({ blob, ext });
+          return;
+        }
+        attempt(index + 1);
+      }, type, quality);
+    };
+    attempt(0);
   });
 }
 
@@ -672,7 +730,6 @@ async function uploadPhoto(event) {
     return;
   }
   const preset = currentPreset();
-  const path = updatePathHint();
   const alt = $('studio-photo-alt').value.trim() || $('studio-photo-name').value.trim();
   const caption = $('studio-photo-caption').value.trim();
   const target = $('studio-photo-place').value;
@@ -681,8 +738,12 @@ async function uploadPhoto(event) {
   setStatus(status, 'Saving to GitHub…');
   try {
     const canvas = $('studio-preview-canvas');
-    const blob = await canvasToBlob(canvas, preset.quality);
-    if (!blob) throw new Error('This browser could not encode a webp image.');
+    const encoded = state.photoBlob
+      ? { blob: state.photoBlob, ext: state.photoExt }
+      : await canvasToBlob(canvas, preset.quality);
+    if (!encoded) throw new Error('This browser could not encode the photo.');
+    const blob = encoded.blob;
+    const path = assetPathFor(preset.key, $('studio-photo-name').value || 'photo', state.assetPaths, encoded.ext);
     const buffer = await blob.arrayBuffer();
     const files = [{ path, base64: encodeBytes(buffer) }];
     const messages = [`Add ${path.split('/').pop()} to the site`];
@@ -768,8 +829,11 @@ async function uploadPhoto(event) {
     $('studio-fact-size').textContent = '—';
     $('studio-fact-bytes').textContent = '—';
     $('studio-photo-submit').disabled = true;
+    state.photoBlob = null;
+    state.photoExt = 'webp';
     await loadRepoState();
   } catch (error) {
+    if (sessionEnded(error)) return;
     setStatus(status, error instanceof ApiError ? error.message : `The photo was not saved: ${error.message}`, 'error');
   } finally {
     button.disabled = false;
@@ -861,6 +925,7 @@ async function saveHeader() {
     state.saved = payload;
     setStatus(status, 'Saved. ', 'good', [commitLink(result.sha), ' The header updates on every page in about a minute.']);
   } catch (error) {
+    if (sessionEnded(error)) return;
     setStatus(status, error instanceof ApiError ? error.message : `The header was not saved: ${error.message}`, 'error');
   } finally {
     button.disabled = false;
@@ -1060,6 +1125,7 @@ async function saveVideo(event) {
     resetVideoForm();
     await loadRepoState();
   } catch (error) {
+    if (sessionEnded(error)) return;
     setStatus(status, error instanceof ApiError ? error.message : `The video was not saved: ${error.message}`, 'error');
   } finally {
     button.disabled = false;

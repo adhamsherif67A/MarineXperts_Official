@@ -72,6 +72,13 @@ test('assetPathFor follows the site naming and avoids collisions', () => {
     'assets/board-nour-ossama-2.webp'
   );
   assert.equal(assetPathFor('wide', 'Workshop'), 'assets/photo-workshop.webp');
+  // Safari encodes jpeg or png instead of webp, so the name has to follow.
+  assert.equal(assetPathFor('behind', 'Workshop day', [], 'jpg'), 'assets/moment-workshop-day.jpg');
+  assert.equal(
+    assetPathFor('board', 'Nour Ossama', ['assets/board-nour-ossama.jpg'], 'jpg'),
+    'assets/board-nour-ossama-2.jpg'
+  );
+  assert.equal(assetPathFor('board', 'Nour Ossama', [], '.PNG'), 'assets/board-nour-ossama.png');
   assert.throws(() => assetPathFor('nope', 'x'), /Unknown image preset/);
 });
 

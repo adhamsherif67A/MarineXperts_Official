@@ -95,15 +95,18 @@ export function slugify(value) {
     .slice(0, 48);
 }
 
-export function assetPathFor(presetKey, name, existingPaths = []) {
+export function assetPathFor(presetKey, name, existingPaths = [], ext = 'webp') {
   const preset = IMAGE_PRESETS[presetKey];
   if (!preset) throw new Error(`Unknown image preset: ${presetKey}`);
+  // Safari cannot encode webp from a canvas and hands back a jpeg or png instead,
+  // so the saved file has to carry the extension of what the browser produced.
+  const suffix = String(ext || 'webp').replace(/^\./, '').toLowerCase() || 'webp';
   const slug = slugify(name) || 'photo';
   const taken = new Set(existingPaths.map(item => String(item).toLowerCase()));
-  let candidate = `assets/${preset.prefix}-${slug}.webp`;
+  let candidate = `assets/${preset.prefix}-${slug}.${suffix}`;
   let counter = 2;
   while (taken.has(candidate.toLowerCase())) {
-    candidate = `assets/${preset.prefix}-${slug}-${counter}.webp`;
+    candidate = `assets/${preset.prefix}-${slug}-${counter}.${suffix}`;
     counter += 1;
   }
   return candidate;
