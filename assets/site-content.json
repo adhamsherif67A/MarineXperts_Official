@@ -84,5 +84,32 @@
       "alt": "Hands-on workshop",
       "caption": "electrical session on hands workshop"
     }
-  }
+  },
+  "nav": [
+    {
+      "key": "mission",
+      "label": "Our mission",
+      "href": "#mission"
+    },
+    {
+      "key": "vehicles",
+      "label": "Our ROVs",
+      "href": "#vehicles"
+    },
+    {
+      "key": "campaign",
+      "label": "Our Campaign",
+      "href": "schools.html"
+    },
+    {
+      "key": "board",
+      "label": "The board",
+      "href": "#team"
+    },
+    {
+      "key": "portal",
+      "label": "Our portal",
+      "href": "portal.html"
+    }
+  ]
 }
