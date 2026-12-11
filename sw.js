@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v25';
+const CACHE_NAME = 'marinexperts-site-v26';
 const CORE_FILES = [
   './',
   './index.html',
@@ -25,6 +25,7 @@ const CORE_FILES = [
   './assets/board-mostafa.webp',
   './assets/board-youssef.webp',
   './assets/board-ahmed.webp',
+  './assets/board-nour.webp',
   './assets/orca.webp',
   './assets/sponsor-aast.webp',
   './assets/sponsor-makers-electronics.png',
