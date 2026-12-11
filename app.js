@@ -129,7 +129,6 @@ const galleryCards = [...document.querySelectorAll('.mosaic-tile, .photo-card')]
   .filter(card => card.photos.length);
 
 if (galleryCards.length) {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const STEP_MS = 4000;
 
   galleryCards.forEach(({ tile, photos }) => {
@@ -150,7 +149,6 @@ if (galleryCards.length) {
   let resumeTimer = null;
   const advanceAll = () => {
     if (held || document.hidden || document.body.classList.contains('lightbox-open')) return;
-    if (reducedMotion.matches) return;
     galleryCards.forEach(({ tile, photos }) => {
       if (photos.length < 2) return;
       if (!tile.dataset.visible || tile.dataset.visible === 'false') return;
