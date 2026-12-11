@@ -41,6 +41,19 @@ export const IMAGE_PRESETS = {
     quality: 0.82,
     prefix: 'photo',
     note: 'Landscape 4:3, 1200 x 900, webp. Use for galleries and section photos.'
+  },
+  // The Behind the Waves mosaic cards are portrait frames, so a photo saved for
+  // one is cropped to the same 3:4 shape the videos fill.
+  behind: {
+    key: 'behind',
+    label: 'Behind the Waves card',
+    width: 900,
+    height: 1200,
+    ratio: 3 / 4,
+    focusY: 0.42,
+    quality: 0.82,
+    prefix: 'moment',
+    note: 'Portrait 3:4, 900 x 1200, webp. Matches the shape of a Behind the Waves card at every width.'
   }
 };
 
@@ -62,6 +75,12 @@ export const VIDEO_LIMITS = {
   maxBytes: 30 * 1024 * 1024,
   types: ['video/mp4', 'video/webm'],
   maxGalleryCards: 8
+};
+
+// The Behind the Waves mosaic mixes photos and videos, so the cap is on cards
+// of either kind together.
+export const BEHIND_LIMITS = {
+  maxCards: 12
 };
 
 // ---------- text helpers ----------
@@ -678,11 +697,12 @@ export function countVideoCards(html) {
   return (String(html || '').match(/class="mosaic-tile behind-video-card"/g) || []).length;
 }
 
-export function addVideoCard(html, spec = {}) {
-  const source = String(html || '');
+// Finds the inner edge of the Behind the Waves mosaic so a new card can be put
+// just before it, leaving the rest of the page untouched.
+function behindGridRange(source) {
   const marker = '<div class="school-mosaic behind-waves-mosaic"';
   const start = source.indexOf(marker);
-  if (start === -1) return { html: source, changed: false, reason: 'The video gallery was not found in behind-the-waves.html.' };
+  if (start === -1) return null;
   const gridOpen = source.indexOf('>', start) + 1;
   let depth = 1;
   let cursor = gridOpen;
@@ -700,14 +720,61 @@ export function addVideoCard(html, spec = {}) {
       if (depth === 0) { end = nextClose; break; }
     }
   }
-  if (end === -1) return { html: source, changed: false, reason: 'The video gallery markup is malformed.' };
-  if (countVideoCards(source.slice(gridOpen, end)) >= VIDEO_LIMITS.maxGalleryCards) {
+  if (end === -1) return null;
+  return { gridOpen, end };
+}
+
+function insertBehindCard(source, card, end) {
+  const before = source.slice(0, end).replace(/\s*$/, '\n          ');
+  return { html: `${before}${card}\n        ${source.slice(end)}`, changed: true };
+}
+
+export function addVideoCard(html, spec = {}) {
+  const source = String(html || '');
+  const range = behindGridRange(source);
+  if (!range) return { html: source, changed: false, reason: 'The video gallery was not found in behind-the-waves.html.' };
+  if (countVideoCards(source.slice(range.gridOpen, range.end)) >= VIDEO_LIMITS.maxGalleryCards) {
     return { html: source, changed: false, reason: `The gallery already has ${VIDEO_LIMITS.maxGalleryCards} videos.` };
   }
   const card = videoCardMarkup(spec);
   if (!card) return { html: source, changed: false, reason: 'Give a video file or a YouTube link first.' };
-  const before = source.slice(0, end).replace(/\s*$/, '\n          ');
-  return { html: `${before}${card}\n        ${source.slice(end)}`, changed: true };
+  return insertBehindCard(source, card, range.end);
+}
+
+// A photo sits in the same figure and frame as a video card, so the mosaic
+// stays even when the two kinds are mixed.
+function behindPhotoMarkup(spec = {}) {
+  if (!spec.path) return null;
+  const label = escapeAttribute(spec.alt || spec.caption || 'MarineXperts moment');
+  const caption = String(spec.caption || '').trim();
+  const captionMarkup = caption
+    ? `\n              <b class="behind-photo-label">${escapeAttribute(caption)}</b>`
+    : '';
+  return `<figure class="mosaic-tile behind-video-card behind-photo-card">
+            <div class="behind-video-frame">
+              <img class="gallery-media behind-photo-media" src="${escapeAttribute(spec.path)}" alt="${label}" loading="lazy">${captionMarkup}
+            </div>
+          </figure>`;
+}
+
+export function countBehindPhotoCards(html) {
+  return (String(html || '').match(/class="mosaic-tile behind-video-card behind-photo-card"/g) || []).length;
+}
+
+export function countBehindCards(html) {
+  return (String(html || '').match(/<figure class="mosaic-tile behind-video-card/g) || []).length;
+}
+
+export function addBehindPhotoCard(html, spec = {}) {
+  const source = String(html || '');
+  const range = behindGridRange(source);
+  if (!range) return { html: source, changed: false, reason: 'The Behind the Waves gallery was not found in behind-the-waves.html.' };
+  if (countBehindCards(source.slice(range.gridOpen, range.end)) >= BEHIND_LIMITS.maxCards) {
+    return { html: source, changed: false, reason: `The gallery already has ${BEHIND_LIMITS.maxCards} cards.` };
+  }
+  const card = behindPhotoMarkup(spec);
+  if (!card) return { html: source, changed: false, reason: 'Give a photo path first.' };
+  return insertBehindCard(source, card, range.end);
 }
 
 // A changed page only reaches installed visitors when the service worker cache

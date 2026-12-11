@@ -29,6 +29,10 @@ import {
   replaceHeroVideo,
   addVideoCard,
   countVideoCards,
+  addBehindPhotoCard,
+  countBehindPhotoCards,
+  countBehindCards,
+  BEHIND_LIMITS,
   bumpServiceWorkerCache
 } from '../assets/site-content-core.mjs';
 
@@ -399,4 +403,72 @@ test('saving a page bumps the service worker cache', () => {
   assert.equal(bumped.cacheName, 'marinexperts-site-v29');
   assert.match(bumped.source, /marinexperts-site-v29/);
   assert.equal(bumpServiceWorkerCache('nothing here').changed, false);
+});
+
+test('the Behind the Waves preset matches the card shape', () => {
+  const preset = IMAGE_PRESETS.behind;
+  assert.ok(preset, 'the preset exists');
+  assert.equal(preset.width, 900);
+  assert.equal(preset.height, 1200);
+  assert.equal(preset.ratio, 3 / 4);
+  assert.equal(preset.prefix, 'moment');
+  assert.equal(assetPathFor('behind', 'Workshop day', []), 'assets/moment-workshop-day.webp');
+});
+
+test('a photo card joins the same mosaic as the video cards', () => {
+  const html = [
+    '<section class="school-gallery"><div class="school-mosaic behind-waves-mosaic" role="group" aria-label="Behind the Waves gallery">',
+    '<figure class="mosaic-tile behind-video-card"><div class="behind-video-frame"><video class="gallery-media"></video></div></figure>',
+    '<figure class="mosaic-tile behind-video-card"><div class="behind-video-frame"><video class="gallery-media"></video></div></figure>',
+    '</div></section>',
+    '<section class="closing"><div class="closing-orbit"></div></section>'
+  ].join('');
+
+  const added = addBehindPhotoCard(html, { path: 'assets/moment-workshop.webp', alt: 'Team at the workshop' });
+  assert.equal(added.changed, true);
+  assert.equal(countBehindPhotoCards(added.html), 1);
+  assert.equal(countBehindCards(added.html), 3);
+  assert.equal(countVideoCards(added.html), 2);
+  assert.match(added.html, /<figure class="mosaic-tile behind-video-card behind-photo-card">\s*<div class="behind-video-frame">/);
+  assert.match(added.html, /<img class="gallery-media behind-photo-media" src="assets\/moment-workshop\.webp" alt="Team at the workshop" loading="lazy">/);
+  assert.ok(added.html.indexOf('moment-workshop') < added.html.indexOf('</section>'), 'the card lands before the section closes');
+  assert.ok(added.html.includes('<section class="closing">'), 'the rest of the page is untouched');
+  assert.equal(countBehindPhotoCards(html), 0, 'the input is not mutated');
+
+  const withCaption = addBehindPhotoCard(html, { path: 'assets/moment-a.webp', alt: 'A', caption: 'Pool test' });
+  assert.match(withCaption.html, /<b class="behind-photo-label">Pool test<\/b>/);
+
+  const quiet = addBehindPhotoCard(html, { path: 'assets/moment-b.webp', alt: 'B' });
+  assert.doesNotMatch(quiet.html, /behind-photo-label/, 'no caption means no label');
+
+  const escaped = addBehindPhotoCard(html, { path: 'assets/moment-c.webp', alt: 'A "quoted" alt', caption: 'A & B' });
+  assert.match(escaped.html, /alt="A &quot;quoted&quot; alt"/);
+  assert.match(escaped.html, />A &amp; B</);
+
+  const nothing = addBehindPhotoCard(html, {});
+  assert.equal(nothing.changed, false);
+  assert.match(nothing.reason, /photo path/);
+
+  const missing = addBehindPhotoCard('<html></html>', { path: 'x.webp' });
+  assert.equal(missing.changed, false);
+  assert.match(missing.reason, /not found/);
+});
+
+test('the Behind the Waves mosaic stops at its card cap', () => {
+  const cards = Array.from({ length: BEHIND_LIMITS.maxCards }, () =>
+    '<figure class="mosaic-tile behind-video-card"><div class="behind-video-frame"><video class="gallery-media"></video></div></figure>').join('');
+  const html = `<div class="school-mosaic behind-waves-mosaic">${cards}</div>`;
+  const result = addBehindPhotoCard(html, { path: 'assets/moment-x.webp' });
+  assert.equal(result.changed, false);
+  assert.match(result.reason, new RegExp(`${BEHIND_LIMITS.maxCards} cards`));
+});
+
+test('a photo card and a video card can both be added in turn', () => {
+  const html = '<div class="school-mosaic behind-waves-mosaic"><figure class="mosaic-tile behind-video-card"><div class="behind-video-frame"><video class="gallery-media"></video></div></figure></div>';
+  const withPhoto = addBehindPhotoCard(html, { path: 'assets/moment-one.webp', alt: 'One' });
+  const withVideo = addVideoCard(withPhoto.html, { kind: 'file', path: 'assets/video-two.mp4', alt: 'Two' });
+  assert.equal(countBehindCards(withVideo.html), 3);
+  assert.equal(countBehindPhotoCards(withVideo.html), 1);
+  assert.equal(countVideoCards(withVideo.html), 2);
+  assert.ok(withVideo.html.indexOf('video-two') > withVideo.html.indexOf('moment-one'), 'new cards append after the existing ones');
 });

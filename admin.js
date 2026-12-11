@@ -15,6 +15,8 @@ import {
   replaceCardImage,
   readGalleryTiles,
   replaceMosaicTile,
+  addBehindPhotoCard,
+  countBehindPhotoCards,
   NAV_LINKS,
   normalizeNav,
   validateNavHref,
@@ -73,6 +75,7 @@ const state = {
   galleries: [],
   schoolsHtml: '',
   behindHtml: '',
+  behindPhotoCount: 0,
   swSource: '',
   photo: null,
   video: null
@@ -226,6 +229,7 @@ async function loadRepoState() {
     state.live = readContent(doc);
     state.members = readBoardMembers(doc);
     state.galleries = readGalleryTiles(new DOMParser().parseFromString(state.schoolsHtml, 'text/html'));
+    state.behindPhotoCount = countBehindPhotoCards(state.behindHtml);
 
     if (assetResponse.ok) {
       const listing = await assetResponse.json();
@@ -514,10 +518,26 @@ function renderPhotoForm() {
     placeSelect.append(group);
   });
 
+  const behindGroup = document.createElement('optgroup');
+  behindGroup.label = 'Behind the Waves gallery';
+  const behindOption = document.createElement('option');
+  behindOption.value = 'behind:new';
+  behindOption.textContent = state.behindPhotoCount
+    ? `New card in the mosaic · ${state.behindPhotoCount} photo card${state.behindPhotoCount === 1 ? '' : 's'} there now`
+    : 'New card in the mosaic · no photos there yet';
+  behindGroup.append(behindOption);
+  placeSelect.append(behindGroup);
+
   placeSelect.addEventListener('change', () => {
     const value = placeSelect.value;
     const presetSelect = $('studio-photo-preset');
-    if (value.startsWith('gallery:')) {
+    if (value === 'behind:new') {
+      presetSelect.value = 'behind';
+      updatePresetNote();
+      if (!$('studio-photo-alt').value.trim() && $('studio-photo-name').value.trim()) {
+        $('studio-photo-alt').value = $('studio-photo-name').value.trim();
+      }
+    } else if (value.startsWith('gallery:')) {
       presetSelect.value = 'wide';
       updatePresetNote();
       const option = placeSelect.selectedOptions[0];
@@ -653,6 +673,13 @@ async function uploadPhoto(event) {
       state.indexHtml = swap.html;
       files.push({ path: 'index.html', base64: encodeText(swap.html) });
       messages.push(`use it for ${member}`);
+      pageChanged = true;
+    } else if (target === 'behind:new') {
+      const added = addBehindPhotoCard(state.behindHtml, { path, alt, caption });
+      if (!added.changed) throw new Error(added.reason || 'The Behind the Waves gallery could not be updated.');
+      state.behindHtml = added.html;
+      files.push({ path: 'behind-the-waves.html', base64: encodeText(added.html) });
+      messages.push('add a photo to the Behind the Waves gallery');
       pageChanged = true;
     } else if (target.startsWith('gallery:')) {
       const [, galleryId, tileIndex] = target.split(':');
