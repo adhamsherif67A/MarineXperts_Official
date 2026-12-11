@@ -524,11 +524,15 @@ function cardSpans(block) {
   const spans = [];
   let cursor = 0;
   while (true) {
-    const start = block.indexOf('<div class="mosaic-tile', cursor);
+    const asDiv = block.indexOf('<div class="mosaic-tile', cursor);
+    const asFigure = block.indexOf('<figure class="mosaic-tile', cursor);
+    const useDiv = asDiv !== -1 && (asFigure === -1 || asDiv < asFigure);
+    const start = useDiv ? asDiv : asFigure;
     if (start === -1) break;
-    const close = block.indexOf('</div>', start);
+    const closeTag = useDiv ? '</div>' : '</figure>';
+    const close = block.indexOf(closeTag, start);
     if (close === -1) break;
-    const end = close + '</div>'.length;
+    const end = close + closeTag.length;
     spans.push({ start, end });
     cursor = end;
   }
@@ -543,6 +547,7 @@ export function readCardGalleries(html, galleryId) {
   const block = source.slice(range.openEnd, range.closeStart);
   return cardSpans(block).map((span, index) => {
     const tile = block.slice(span.start, span.end);
+    if (/<video|<iframe/i.test(tile)) return null;
     const photos = [...tile.matchAll(/<img[^>]*src="([^"]*)"[^>]*>/gi)].map(match => ({
       path: match[1],
       alt: (match[0].match(/alt="([^"]*)"/i) || [])[1] || ''
@@ -553,7 +558,7 @@ export function readCardGalleries(html, galleryId) {
       caption: (tile.match(/<b[^>]*>([^<]*)<\/b>/i) || [])[1] || '',
       photos
     };
-  });
+  }).filter(Boolean);
 }
 
 function rewriteCard(html, galleryId, cardIndex, transform) {
