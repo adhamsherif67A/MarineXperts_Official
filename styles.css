@@ -159,6 +159,12 @@ section[id]{scroll-margin-top:92px}
 .preview-feature b{font:500 19px var(--display);color:#f3f1e9;letter-spacing:-.04em}
 .preview-feature small{position:absolute;left:15px;bottom:39px;color:#b8c6c7;font-size:8px;letter-spacing:.08em}
 .preview-shade{position:absolute;z-index:1;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(4,16,25,.02) 30%,rgba(4,16,25,.48))}
+/* The community teaser sits on the cream section, where the footer line was
+   near-white on near-white. Darker ink for that section only. */
+#school-visits .school-preview-footer>div span{color:#7f8c8e}
+#school-visits .school-preview-footer>div strong{color:#102436}
+#school-visits .preview-open{color:#5c6a70}
+#school-visits .preview-open b{color:#9b7740}
 .school-preview-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 1px 0}
 .school-preview-footer>div{display:flex;flex-direction:column;gap:5px}
 .school-preview-footer>div span{font-size:7px;letter-spacing:.18em;color:#a18a61}
