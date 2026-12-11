@@ -1,63 +1,627 @@
-const list = document.querySelector('#section-list');
-let dragged;
-list?.addEventListener('dragstart', event => {
-  const row = event.target.closest('.section-row');
-  if (!row) return;
-  dragged = row;
-  row.classList.add('dragging');
-  event.dataTransfer.effectAllowed = 'move';
-});
-list?.addEventListener('dragend', () => dragged?.classList.remove('dragging'));
-list?.addEventListener('dragover', event => {
-  event.preventDefault();
-  const target = event.target.closest('.section-row');
-  if (target && dragged && target !== dragged) {
-    const box = target.getBoundingClientRect();
-    list.insertBefore(dragged, event.clientY < box.top + box.height / 2 ? target : target.nextSibling);
+import {
+  CONTENT_PATH,
+  SECTIONS,
+  IMAGE_PRESETS,
+  readContent,
+  normalizeContent,
+  validateContent,
+  moveInOrder,
+  assetPathFor,
+  formatBytes,
+  clampCropRect,
+  describeApiError,
+  buildCommitMessage,
+  readBoardMembers,
+  replaceCardImage
+} from './site-content-core.mjs';
+
+const OWNER = 'adhamsherif67A';
+const REPO = 'MarineXperts_Official';
+const TOKEN_KEY = 'mx-board-studio-token';
+
+const state = {
+  token: '',
+  user: null,
+  branch: 'main',
+  canWrite: false,
+  indexHtml: '',
+  live: null,
+  saved: null,
+  working: null,
+  assetPaths: [],
+  members: [],
+  photo: null
+};
+
+const $ = id => document.getElementById(id);
+
+// ---------- helpers ----------
+
+function encodeText(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
+}
+
+function decodeText(base64) {
+  const binary = atob(String(base64 || '').replace(/\s/g, ''));
+  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function encodeBytes(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunk));
   }
-});
+  return btoa(binary);
+}
 
-document.querySelector('#add-section')?.addEventListener('click', () => {
-  const row = document.createElement('div');
-  row.className = 'section-row';
-  row.draggable = true;
-  const count = String((list?.children.length || 0) + 1).padStart(2, '0');
-  row.innerHTML = `<span class="drag-handle" aria-hidden="true"></span><span class="section-number">${count}</span><div><strong>New content section</strong><small>Photo or video · description</small></div><span class="section-type">MEDIA</span><button class="row-menu" aria-label="More options">···</button>`;
-  list?.append(row);
-  toast('Section added to this local preview.');
-});
+function setStatus(element, message, kind = '') {
+  if (!element) return;
+  element.className = `studio-status${kind ? ` is-${kind}` : ''}`;
+  element.textContent = message || '';
+}
 
-const fileInput = document.querySelector('#file-input');
-const uploadList = document.querySelector('#upload-list');
-function showFiles(files) {
-  [...files].forEach(file => {
-    const row = document.createElement('div');
-    row.className = 'upload-file';
-    row.textContent = `${file.type.startsWith('video/') ? 'VIDEO' : 'PHOTO'} · ${file.name} · Local preview only`;
-    uploadList?.append(row);
+function commitLink(sha) {
+  return `<a href="https://github.com/${OWNER}/${REPO}/commit/${sha}" target="_blank" rel="noopener">See the commit</a>`;
+}
+
+class ApiError extends Error {
+  constructor(status, context) {
+    super(describeApiError(status, context));
+    this.status = status;
+  }
+}
+
+async function api(path, init = {}) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    Authorization: `Bearer ${state.token}`,
+    'X-GitHub-Api-Version': '2022-11-28',
+    ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+    ...(init.headers || {})
+  };
+  return fetch(`https://api.github.com${path}`, { ...init, headers });
+}
+
+// ---------- sign in ----------
+
+async function signIn(rawToken) {
+  const token = String(rawToken || '').trim();
+  const status = $('studio-signin-status');
+  if (!token) {
+    setStatus(status, 'Paste a GitHub token first.', 'error');
+    return;
+  }
+  setStatus(status, 'Checking the token with GitHub…');
+  state.token = token;
+
+  const userResponse = await api('/user');
+  if (!userResponse.ok) {
+    state.token = '';
+    setStatus(status, describeApiError(userResponse.status, 'sign-in'), 'error');
+    return;
+  }
+  state.user = await userResponse.json();
+
+  const repoResponse = await api(`/repos/${OWNER}/${REPO}`);
+  if (!repoResponse.ok) {
+    state.token = '';
+    setStatus(status, describeApiError(repoResponse.status, 'sign-in'), 'error');
+    return;
+  }
+  const repo = await repoResponse.json();
+  state.branch = repo.default_branch || 'main';
+  state.canWrite = Boolean(repo.permissions && repo.permissions.push);
+
+  localStorage.setItem(TOKEN_KEY, token);
+  await openStudio();
+}
+
+async function openStudio() {
+  $('studio-gate').hidden = true;
+  $('studio-app').hidden = false;
+  $('studio-user').hidden = false;
+  $('studio-avatar').src = state.user?.avatar_url || '';
+  $('studio-avatar').alt = '';
+  $('studio-login').textContent = `Signed in as ${state.user?.login || 'unknown'}`;
+
+  const notice = $('studio-notice');
+  if (!state.canWrite) {
+    notice.hidden = false;
+    notice.textContent = `This token can read ${OWNER}/${REPO} but cannot write to it. Ask Adham to add your GitHub account as a collaborator, or create a token with Contents: Read and write for this repository.`;
+  } else {
+    notice.hidden = true;
+  }
+
+  await loadRepoState();
+}
+
+async function loadRepoState() {
+  const status = $('studio-content-status');
+  setStatus(status, 'Loading the live page…');
+  try {
+    const [pageResponse, assetResponse, contentResponse] = await Promise.all([
+      fetch(`index.html?_=${Date.now()}`, { cache: 'no-store' }),
+      api(`/repos/${OWNER}/${REPO}/contents/assets?ref=${state.branch}`),
+      api(`/repos/${OWNER}/${REPO}/contents/${CONTENT_PATH}?ref=${state.branch}`)
+    ]);
+
+    state.indexHtml = await pageResponse.text();
+    const doc = new DOMParser().parseFromString(state.indexHtml, 'text/html');
+    state.live = readContent(doc);
+    state.members = readBoardMembers(doc);
+
+    if (assetResponse.ok) {
+      const listing = await assetResponse.json();
+      state.assetPaths = Array.isArray(listing) ? listing.map(item => item.path) : [];
+    }
+
+    if (contentResponse.ok) {
+      const file = await contentResponse.json();
+      try {
+        state.saved = normalizeContent(JSON.parse(decodeText(file.content)));
+      } catch (error) {
+        state.saved = null;
+      }
+    } else if (contentResponse.status !== 404) {
+      throw new ApiError(contentResponse.status, 'load');
+    }
+
+    state.working = mergeContent(state.live, state.saved);
+    renderEditor();
+    renderPhotoForm();
+    setStatus(status, '');
+  } catch (error) {
+    setStatus(status, error instanceof ApiError ? error.message : 'The live page could not be loaded. Reload to try again.', 'error');
+  }
+}
+
+function mergeContent(live, saved) {
+  const base = normalizeContent(live);
+  if (!saved) return base;
+  const merged = normalizeContent(base);
+  Object.entries(saved.sections || {}).forEach(([key, value]) => {
+    merged.sections[key] = { ...(merged.sections[key] || {}), ...value };
+  });
+  if (saved.order && saved.order.length) {
+    const known = new Set(SECTIONS.map(section => section.key));
+    const order = saved.order.filter(key => known.has(key));
+    merged.order.forEach(key => { if (!order.includes(key)) order.push(key); });
+    merged.order = order;
+  }
+  merged.media = { ...(base.media || {}), ...(saved.media || {}) };
+  return merged;
+}
+
+function signOut() {
+  localStorage.removeItem(TOKEN_KEY);
+  state.token = '';
+  state.user = null;
+  state.canWrite = false;
+  state.working = null;
+  state.saved = null;
+  state.photo = null;
+  $('studio-app').hidden = true;
+  $('studio-user').hidden = true;
+  $('studio-gate').hidden = false;
+  $('studio-token').value = '';
+  setStatus($('studio-signin-status'), 'Signed out. The token was removed from this browser.');
+}
+
+// ---------- content editor ----------
+
+function sectionMeta(key) {
+  return SECTIONS.find(section => section.key === key) || { key, label: key };
+}
+
+function renderEditor() {
+  const list = $('studio-section-list');
+  list.replaceChildren();
+  const order = state.working.order.length ? state.working.order : SECTIONS.map(section => section.key);
+  order.forEach((key, index) => {
+    const meta = sectionMeta(key);
+    const values = state.working.sections[key] || {};
+
+    const card = document.createElement('article');
+    card.className = 'studio-section-card';
+    card.dataset.key = key;
+
+    const head = document.createElement('div');
+    head.className = 'studio-section-head';
+
+    const number = document.createElement('span');
+    number.className = 'studio-section-index';
+    number.textContent = String(index + 1).padStart(2, '0');
+
+    const name = document.createElement('span');
+    name.className = 'studio-section-name';
+    name.textContent = meta.label;
+
+    const move = document.createElement('div');
+    move.className = 'studio-section-move';
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.className = 'studio-move-button';
+    up.textContent = '↑';
+    up.title = 'Move up';
+    up.disabled = index === 0;
+    up.addEventListener('click', () => reorder(key, -1));
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.className = 'studio-move-button';
+    down.textContent = '↓';
+    down.title = 'Move down';
+    down.disabled = index === order.length - 1;
+    down.addEventListener('click', () => reorder(key, 1));
+    move.append(up, down);
+
+    head.append(number, name, move);
+
+    const grid = document.createElement('div');
+    grid.className = 'studio-field-grid';
+
+    const headingField = document.createElement('label');
+    headingField.innerHTML = '<span class="studio-inline-label">Heading</span>';
+    const headingInput = document.createElement('textarea');
+    headingInput.className = 'studio-input studio-input-compact';
+    headingInput.rows = 2;
+    headingInput.value = values.text || '';
+    headingInput.addEventListener('input', () => updateField(key, 'text', headingInput.value));
+    headingField.append(headingInput);
+
+    const accentField = document.createElement('label');
+    accentField.innerHTML = '<span class="studio-inline-label">Highlighted word</span>';
+    const accentInput = document.createElement('input');
+    accentInput.className = 'studio-input';
+    accentInput.type = 'text';
+    accentInput.value = values.accent || '';
+    accentInput.addEventListener('input', () => updateField(key, 'accent', accentInput.value));
+    accentField.append(accentInput);
+
+    grid.append(headingField, accentField);
+
+    if (meta.body) {
+      const bodyField = document.createElement('label');
+      bodyField.className = 'studio-full';
+      bodyField.innerHTML = '<span class="studio-inline-label">Intro paragraph</span>';
+      const bodyInput = document.createElement('textarea');
+      bodyInput.className = 'studio-input';
+      bodyInput.value = values.body || '';
+      bodyInput.addEventListener('input', () => updateField(key, 'body', bodyInput.value));
+      bodyField.append(bodyInput);
+      grid.append(bodyField);
+    }
+
+    card.append(head, grid);
+    list.append(card);
   });
 }
-fileInput?.addEventListener('change', () => showFiles(fileInput.files || []));
-const dropzone = document.querySelector('#dropzone');
-dropzone?.addEventListener('dragover', event => { event.preventDefault(); dropzone.style.background = '#ecefe9'; });
-dropzone?.addEventListener('dragleave', () => { dropzone.style.background = ''; });
-dropzone?.addEventListener('drop', event => { event.preventDefault(); dropzone.style.background = ''; showFiles(event.dataTransfer.files); });
 
-document.querySelector('#preview-button')?.addEventListener('click', () => window.open('index.html', '_blank', 'noopener'));
-document.querySelector('#publish-button')?.addEventListener('click', () => toast('Preview only — publishing and member emails need backend setup.'));
-document.querySelector('#resource-button')?.addEventListener('click', () => toast('Resource uploads will be connected to shared storage.'));
-document.querySelectorAll('.page-tabs button').forEach(button => button.addEventListener('click', () => {
-  document.querySelector('.page-tabs .selected')?.classList.remove('selected');
-  button.classList.add('selected');
-  toast(`${button.textContent} page selected in the editor preview.`);
-}));
-
-function toast(message) {
-  const old = document.querySelector('.admin-toast');
-  old?.remove();
-  const node = document.createElement('div');
-  node.className = 'admin-toast';
-  node.textContent = message;
-  document.body.append(node);
-  window.setTimeout(() => node.remove(), 3300);
+function updateField(key, field, value) {
+  const entry = state.working.sections[key] || (state.working.sections[key] = {});
+  entry[field] = value;
+  if (field === 'text' || field === 'accent') {
+    const liveEntry = state.live?.sections?.[key];
+    if (liveEntry && typeof liveEntry.breakBeforeAccent === 'boolean' && typeof entry.breakBeforeAccent !== 'boolean') {
+      entry.breakBeforeAccent = liveEntry.breakBeforeAccent;
+    }
+  }
+  setStatus($('studio-content-status'), 'Unsaved changes.');
 }
+
+function reorder(key, delta) {
+  state.working.order = moveInOrder(state.working.order, key, delta);
+  renderEditor();
+  setStatus($('studio-content-status'), 'Unsaved changes.');
+}
+
+async function saveContent() {
+  const status = $('studio-content-status');
+  const button = $('studio-save-content');
+  if (!state.canWrite) {
+    setStatus(status, 'This token cannot write to the repository, so nothing can be saved.', 'error');
+    return;
+  }
+  const payload = normalizeContent(state.working);
+  const check = validateContent(payload);
+  if (!check.ok) {
+    setStatus(status, check.errors.join(' '), 'error');
+    return;
+  }
+  button.disabled = true;
+  setStatus(status, 'Saving to GitHub…');
+  try {
+    const json = JSON.stringify(payload, null, 2) + '\n';
+    const result = await commitFiles([{ path: CONTENT_PATH, base64: encodeText(json) }], buildCommitMessage('content'));
+    state.saved = payload;
+    setStatus(status, `Saved. ${commitLink(result.sha)} The live site updates in about a minute, once GitHub Pages finishes its build.`, 'good');
+  } catch (error) {
+    setStatus(status, error instanceof ApiError ? error.message : `The save failed: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// One commit for every file in the change, through the Git data API.
+async function commitFiles(files, message) {
+  const blobs = [];
+  for (const file of files) {
+    const response = await api(`/repos/${OWNER}/${REPO}/git/blobs`, {
+      method: 'POST',
+      body: JSON.stringify({ content: file.base64, encoding: 'base64' })
+    });
+    if (!response.ok) throw new ApiError(response.status, 'save');
+    const blob = await response.json();
+    blobs.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+
+  const refResponse = await api(`/repos/${OWNER}/${REPO}/git/ref/heads/${state.branch}`);
+  if (!refResponse.ok) throw new ApiError(refResponse.status, 'save');
+  const ref = await refResponse.json();
+  const parentSha = ref.object.sha;
+
+  const parentResponse = await api(`/repos/${OWNER}/${REPO}/git/commits/${parentSha}`);
+  if (!parentResponse.ok) throw new ApiError(parentResponse.status, 'save');
+  const parent = await parentResponse.json();
+
+  const treeResponse = await api(`/repos/${OWNER}/${REPO}/git/trees`, {
+    method: 'POST',
+    body: JSON.stringify({ base_tree: parent.tree.sha, tree: blobs })
+  });
+  if (!treeResponse.ok) throw new ApiError(treeResponse.status, 'save');
+  const tree = await treeResponse.json();
+
+  const commitResponse = await api(`/repos/${OWNER}/${REPO}/git/commits`, {
+    method: 'POST',
+    body: JSON.stringify({ message, tree: tree.sha, parents: [parentSha] })
+  });
+  if (!commitResponse.ok) throw new ApiError(commitResponse.status, 'save');
+  const commit = await commitResponse.json();
+
+  const updateResponse = await api(`/repos/${OWNER}/${REPO}/git/refs/heads/${state.branch}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ sha: commit.sha, force: false })
+  });
+  if (!updateResponse.ok) throw new ApiError(updateResponse.status, 'save');
+
+  return { sha: commit.sha, html_url: commit.html_url };
+}
+
+// ---------- photos ----------
+
+function renderPhotoForm() {
+  const presetSelect = $('studio-photo-preset');
+  presetSelect.replaceChildren();
+  Object.values(IMAGE_PRESETS).forEach(preset => {
+    const option = document.createElement('option');
+    option.value = preset.key;
+    option.textContent = `${preset.label} · ${preset.width} × ${preset.height}`;
+    presetSelect.append(option);
+  });
+  presetSelect.addEventListener('change', () => {
+    updatePresetNote();
+    renderPreview();
+  });
+
+  const placeSelect = $('studio-photo-place');
+  placeSelect.replaceChildren();
+  const keep = document.createElement('option');
+  keep.value = '';
+  keep.textContent = 'Just save the file to assets/';
+  placeSelect.append(keep);
+  state.members.forEach(member => {
+    const option = document.createElement('option');
+    option.value = member.name;
+    option.textContent = `Board photo for ${member.name}${member.role ? ` (${member.role})` : ''}`;
+    placeSelect.append(option);
+  });
+
+  updatePresetNote();
+  updatePathHint();
+}
+
+function currentPreset() {
+  const key = $('studio-photo-preset').value || 'board';
+  return IMAGE_PRESETS[key] || IMAGE_PRESETS.board;
+}
+
+function updatePresetNote() {
+  const preset = currentPreset();
+  $('studio-preset-note').textContent = preset.note;
+}
+
+function updatePathHint() {
+  const preset = currentPreset();
+  const name = $('studio-photo-name').value || 'photo';
+  const path = assetPathFor(preset.key, name, state.assetPaths);
+  $('studio-path-hint').textContent = path;
+  $('studio-fact-path').textContent = path;
+  return path;
+}
+
+async function loadPhotoFile(file) {
+  const status = $('studio-photo-status');
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    setStatus(status, 'That file is not an image. JPG, PNG, HEIC or webp please.', 'error');
+    return;
+  }
+  setStatus(status, 'Reading the photo…');
+  try {
+    const bitmap = await createImageBitmap(file);
+    state.photo = { bitmap, file };
+    if (!$('studio-photo-name').value) {
+      const base = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+      $('studio-photo-name').value = base;
+    }
+    await renderPreview();
+    setStatus(status, 'Photo ready. Check the crop, then save it.');
+  } catch (error) {
+    state.photo = null;
+    setStatus(status, 'That image could not be read in this browser. Try a JPG or PNG version of it.', 'error');
+  }
+}
+
+async function renderPreview() {
+  const frame = $('studio-preview-frame');
+  const canvas = $('studio-preview-canvas');
+  if (!state.photo) {
+    frame.classList.remove('has-image');
+    $('studio-fact-size').textContent = '—';
+    $('studio-fact-bytes').textContent = '—';
+    $('studio-photo-submit').disabled = true;
+    return;
+  }
+  const preset = currentPreset();
+  const { bitmap } = state.photo;
+  const rect = clampCropRect({
+    srcWidth: bitmap.width,
+    srcHeight: bitmap.height,
+    ratio: preset.ratio,
+    focusY: preset.focusY
+  });
+  canvas.width = preset.width;
+  canvas.height = preset.height;
+  const context = canvas.getContext('2d');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
+  frame.classList.add('has-image');
+  $('studio-fact-size').textContent = `${preset.width} × ${preset.height}`;
+  const blob = await canvasToBlob(canvas, preset.quality);
+  $('studio-fact-bytes').textContent = blob ? `${formatBytes(blob.size)} (webp)` : '—';
+  updatePathHint();
+  $('studio-photo-submit').disabled = !state.canWrite || !blob;
+}
+
+function canvasToBlob(canvas, quality) {
+  return new Promise(resolve => {
+    canvas.toBlob(blob => resolve(blob && blob.type === 'image/webp' ? blob : null), 'image/webp', quality);
+  });
+}
+
+async function uploadPhoto(event) {
+  event.preventDefault();
+  const status = $('studio-photo-status');
+  const button = $('studio-photo-submit');
+  if (!state.photo) {
+    setStatus(status, 'Pick a photo first.', 'error');
+    return;
+  }
+  if (!state.canWrite) {
+    setStatus(status, 'This token cannot write to the repository, so nothing can be saved.', 'error');
+    return;
+  }
+  const preset = currentPreset();
+  const path = updatePathHint();
+  const alt = $('studio-photo-alt').value.trim() || $('studio-photo-name').value.trim();
+  const caption = $('studio-photo-caption').value.trim();
+  const member = $('studio-photo-place').value;
+
+  button.disabled = true;
+  setStatus(status, 'Saving to GitHub…');
+  try {
+    const canvas = $('studio-preview-canvas');
+    const blob = await canvasToBlob(canvas, preset.quality);
+    if (!blob) throw new Error('This browser could not encode a webp image.');
+    const buffer = await blob.arrayBuffer();
+    const files = [{ path, base64: encodeBytes(buffer) }];
+    const messages = [`Add ${path.split('/').pop()} to the site`];
+
+    if (member) {
+      const swap = replaceCardImage(state.indexHtml, member, { path, alt });
+      if (!swap.changed) throw new Error(swap.reason || 'That board card could not be updated.');
+      state.indexHtml = swap.html;
+      files.push({ path: 'index.html', base64: encodeText(swap.html) });
+      messages.push(`use it for ${member}`);
+    }
+
+    if (alt || caption) {
+      const payload = normalizeContent(state.working);
+      payload.media = payload.media || {};
+      payload.media[path] = { alt, ...(caption ? { caption } : {}) };
+      files.push({ path: CONTENT_PATH, base64: encodeText(JSON.stringify(payload, null, 2) + '\n') });
+      state.working = payload;
+    }
+
+    const result = await commitFiles(files, `Update the site from Board Studio: ${messages.join(', ')}`);
+    state.assetPaths.push(path);
+    setStatus(status, `Saved as ${path}. ${commitLink(result.sha)} The live site updates in about a minute.`, 'good');
+    state.photo = null;
+    $('studio-photo-file').value = '';
+    $('studio-photo-name').value = '';
+    $('studio-photo-alt').value = '';
+    $('studio-photo-caption').value = '';
+    $('studio-photo-place').value = '';
+    $('studio-preview-frame').classList.remove('has-image');
+    $('studio-fact-size').textContent = '—';
+    $('studio-fact-bytes').textContent = '—';
+    $('studio-photo-submit').disabled = true;
+    await loadRepoState();
+  } catch (error) {
+    setStatus(status, error instanceof ApiError ? error.message : `The photo was not saved: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ---------- wiring ----------
+
+function wire() {
+  $('studio-signin-form').addEventListener('submit', event => {
+    event.preventDefault();
+    signIn($('studio-token').value).catch(error => {
+      setStatus($('studio-signin-status'), `Sign-in failed: ${error.message}`, 'error');
+    });
+  });
+
+  $('studio-signout').addEventListener('click', signOut);
+
+  document.querySelectorAll('.studio-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.studio-tab').forEach(other => other.classList.toggle('is-active', other === tab));
+      $('panel-content').hidden = tab.dataset.panel !== 'content';
+      $('panel-photos').hidden = tab.dataset.panel !== 'photos';
+    });
+  });
+
+  $('studio-save-content').addEventListener('click', saveContent);
+
+  const fileInput = $('studio-photo-file');
+  fileInput.addEventListener('change', () => loadPhotoFile(fileInput.files && fileInput.files[0]));
+
+  const drop = $('studio-drop');
+  ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, event => {
+    event.preventDefault();
+    drop.classList.add('is-over');
+  }));
+  ['dragleave', 'drop'].forEach(type => drop.addEventListener(type, event => {
+    event.preventDefault();
+    drop.classList.remove('is-over');
+  }));
+  drop.addEventListener('drop', event => {
+    const file = event.dataTransfer?.files?.[0];
+    if (file) loadPhotoFile(file);
+  });
+
+  $('studio-photo-name').addEventListener('input', updatePathHint);
+  $('studio-photo-form').addEventListener('submit', uploadPhoto);
+
+  const stored = localStorage.getItem(TOKEN_KEY);
+  if (stored) {
+    state.token = stored;
+    setStatus($('studio-signin-status'), 'Restoring your session…');
+    signIn(stored).catch(() => {
+      localStorage.removeItem(TOKEN_KEY);
+      state.token = '';
+      setStatus($('studio-signin-status'), 'The saved token is no longer valid. Paste a new one.', 'error');
+    });
+  }
+}
+
+wire();

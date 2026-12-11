@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v26';
+const CACHE_NAME = 'marinexperts-site-v27';
 const CORE_FILES = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const CORE_FILES = [
   './portal.html',
   './styles.css',
   './app.js',
+  './site-content.js',
+  './site-content-core.mjs',
   './pwa.js',
   './manifest.webmanifest',
   './assets/pwa-icon-192.png',
@@ -54,6 +56,8 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (/\.mp4$/i.test(url.pathname)) return;
+  // Saved site content is edited from the board studio; always read it fresh.
+  if (/site-content\.json$/i.test(url.pathname)) return;
 
   event.respondWith(
     request.mode === 'navigate'

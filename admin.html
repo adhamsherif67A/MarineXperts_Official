@@ -1,3 +1,148 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07192a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MarineXperts"><title>Board Studio — MarineXperts</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/pwa-icon-192.png" type="image/png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png"></head>
-<body class="admin-body"><div class="admin-app"><aside class="admin-sidebar"><a class="brand" href="index.html"><img src="assets/marinexperts-mark-trim.png" alt=""><span>MARINEXPERTS</span></a><div class="admin-label">BOARD STUDIO</div><a class="admin-active" href="#editor">Website editor</a><a href="#media">Media library</a><a href="#updates">Updates & newsletter</a><a href="#resources">Resources</a><a href="#members">Member list</a><div class="admin-side-bottom"><a href="index.html">View public site</a><span>LOCAL CONCEPT</span></div></aside><main class="admin-main"><header class="admin-header"><div><div class="admin-label">MARINEXPERTS / BOARD</div><h1>Good to see you, <em>Board.</em></h1></div><span class="admin-avatar">MX</span></header><div class="admin-banner"><strong>Prototype view</strong><span>This board studio shows the planned workflow. Changes here are not yet saved to a shared site or sent to members.</span></div><section class="admin-section" id="editor"><div class="admin-section-head"><div><div class="admin-label">PUBLIC WEBSITE</div><h2>Page sections</h2></div><button class="admin-button" id="add-section">Add a section</button></div><p class="admin-help">Drag sections to reorder them. Board members will be able to add these blocks to any public page.</p><div class="page-tabs"><button class="selected">Home</button><button>Schools</button><button>About</button></div><div class="section-list" id="section-list"><div class="section-row" draggable="true"><span class="drag-handle" aria-hidden="true"></span><span class="section-number">01</span><div><strong>Introduction</strong><small>Heading · description · call to action</small></div><span class="section-type">HERO</span><button class="row-menu" aria-label="More options">More</button></div><div class="section-row" draggable="true"><span class="drag-handle" aria-hidden="true"></span><span class="section-number">02</span><div><strong>Our ROVs</strong><small>Photo gallery · captions · awards</small></div><span class="section-type">GALLERY</span><button class="row-menu" aria-label="More options">More</button></div><div class="section-row" draggable="true"><span class="drag-handle" aria-hidden="true"></span><span class="section-number">03</span><div><strong>Competition results</strong><small>Announcement · image · description</small></div><span class="section-type">FEATURE</span><button class="row-menu" aria-label="More options">More</button></div></div><div class="admin-actions"><span id="editor-status">Preview changes are local to this page.</span><button class="admin-button admin-button-light" id="preview-button">Preview website</button></div></section><div class="admin-two-col"><section class="admin-section" id="media"><div class="admin-label">MEDIA LIBRARY</div><h2>Upload photos or video</h2><label class="dropzone" id="dropzone"><input id="file-input" type="file" accept="image/*,video/*" multiple><span class="upload-plus" aria-hidden="true"></span><strong>Drop files here or browse</strong><small>Photos and videos · Add titles and descriptions after upload</small></label><div class="upload-list" id="upload-list"></div></section><section class="admin-section" id="updates"><div class="admin-label">MEMBER NEWSLETTER</div><h2>Publish an update</h2><label class="field-label">TITLE<input placeholder="e.g. Meet our new ROV"></label><label class="field-label">DESCRIPTION<textarea placeholder="Write a short update for members…"></textarea></label><button class="admin-button admin-button-wide" id="publish-button">Publish update · email members</button><p class="admin-help">One email notification per published update, sent to member sign-in addresses.</p></section></div><div class="admin-two-col"><section class="admin-section" id="resources"><div class="admin-label">MEMBER RESOURCES</div><h2>Shared files</h2><p class="admin-help">Board-uploaded documents and resources will be stored for signed-in members here.</p><button class="admin-button admin-button-light" id="resource-button">Add a resource</button></section><section class="admin-section" id="members"><div class="admin-label">TEAM DIRECTORY</div><h2>Member list</h2><p class="admin-help">Visible to the board only. Member email addresses are private from other members and the public.</p><div class="member-placeholder"><strong>Member records appear here</strong><small>Google sign-ins will join as members unless their email is on the board list.</small></div></section></div></main></div><div class="prototype-note">LOCAL DESIGN CONCEPT · No authentication, upload persistence, or email delivery is connected.</div><script src="admin.js"></script><script src="pwa.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07192a">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Board Studio — MarineXperts</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="admin.css">
+  <link rel="icon" href="assets/pwa-icon-192.png" type="image/png">
+</head>
+<body class="studio-body">
+  <div class="studio-shell">
+    <header class="studio-bar">
+      <a class="studio-brand" href="index.html">
+        <img src="assets/marinexperts-mark-trim.png" alt="">
+        <span>Marine<em>Xperts</em></span>
+      </a>
+      <div class="studio-bar-title">Board Studio</div>
+      <div class="studio-user" id="studio-user" hidden>
+        <img id="studio-avatar" alt="" width="28" height="28">
+        <span id="studio-login"></span>
+        <button class="studio-link" id="studio-signout" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <main class="studio-main">
+      <!-- Signed out: an empty form, no repo access. -->
+      <section class="studio-gate" id="studio-gate">
+        <div class="studio-gate-copy">
+          <p class="studio-eyebrow">Board only · MarineXperts</p>
+          <h1>Publish to the site<br><em>without touching code.</em></h1>
+          <p class="studio-lede">
+            This page is public, but it does nothing until you sign in with a GitHub token that can write to
+            <strong>MarineXperts_Official</strong>. The token stays in this browser and never leaves it.
+          </p>
+        </div>
+        <form class="studio-card studio-gate-form" id="studio-signin-form">
+          <label class="studio-label" for="studio-token">GitHub token</label>
+          <input class="studio-input" id="studio-token" name="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+          <button class="studio-button" type="submit" id="studio-signin-button">Sign in</button>
+          <p class="studio-status" id="studio-signin-status" role="status" aria-live="polite"></p>
+          <details class="studio-details">
+            <summary>How to make a token (two minutes, once)</summary>
+            <ol>
+              <li>Open GitHub, then Settings → Developer settings → Personal access tokens → Fine-grained tokens.</li>
+              <li>Generate new token. Repository access: only <strong>MarineXperts_Official</strong>.</li>
+              <li>Permissions → Contents: <strong>Read and write</strong>. Nothing else is needed.</li>
+              <li>Set an expiration you are happy with, create it, and paste the token above.</li>
+            </ol>
+            <p>Only people who can write to the repository can publish, so the board stays in control of who has a token.</p>
+          </details>
+        </form>
+      </section>
+
+      <!-- Signed in -->
+      <section class="studio-app" id="studio-app" hidden>
+        <div class="studio-notice" id="studio-notice" hidden></div>
+
+        <nav class="studio-tabs" aria-label="Board Studio sections">
+          <button class="studio-tab is-active" type="button" data-panel="content">Text &amp; order</button>
+          <button class="studio-tab" type="button" data-panel="photos">Photos</button>
+        </nav>
+
+        <section class="studio-panel" id="panel-content">
+          <div class="studio-panel-head">
+            <div>
+              <p class="studio-eyebrow">Home page</p>
+              <h2>Headings, intros and order</h2>
+              <p class="studio-hint">Only the headings, the intro paragraphs and the order of the home page sections are editable here. Layout stays as designed.</p>
+            </div>
+            <button class="studio-button" type="button" id="studio-save-content">Save changes</button>
+          </div>
+          <div class="studio-section-list" id="studio-section-list"></div>
+          <p class="studio-status" id="studio-content-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="studio-panel" id="panel-photos" hidden>
+          <div class="studio-panel-head">
+            <div>
+              <p class="studio-eyebrow">Media</p>
+              <h2>Add a photo</h2>
+              <p class="studio-hint">The image is resized and converted in your browser, then saved into the site's assets folder. Nothing is uploaded anywhere else.</p>
+            </div>
+          </div>
+
+          <div class="studio-photo-grid">
+            <form class="studio-card" id="studio-photo-form">
+              <label class="studio-label" for="studio-photo-file">Photo</label>
+              <label class="studio-drop" id="studio-drop">
+                <input id="studio-photo-file" type="file" accept="image/*">
+                <span class="studio-drop-icon" aria-hidden="true">+</span>
+                <strong>Drop a photo here or browse</strong>
+                <small>JPG, PNG, HEIC or webp from a phone camera is fine</small>
+              </label>
+
+              <label class="studio-label" for="studio-photo-preset">Size</label>
+              <select class="studio-input" id="studio-photo-preset"></select>
+              <p class="studio-hint" id="studio-preset-note"></p>
+
+              <label class="studio-label" for="studio-photo-place">Use for</label>
+              <select class="studio-input" id="studio-photo-place"></select>
+              <p class="studio-hint">Pick a board member to swap their photo on the home page in the same commit, or just save the file.</p>
+
+              <label class="studio-label" for="studio-photo-name">Name</label>
+              <input class="studio-input" id="studio-photo-name" type="text" placeholder="Nour Ossama" autocomplete="off">
+              <p class="studio-hint" id="studio-path-hint">assets/photo.webp</p>
+
+              <label class="studio-label" for="studio-photo-alt">Alt text (read out by screen readers)</label>
+              <input class="studio-input" id="studio-photo-alt" type="text" placeholder="Describe who or what is in the photo" autocomplete="off">
+
+              <label class="studio-label" for="studio-photo-caption">Caption <span class="studio-optional">optional</span></label>
+              <input class="studio-input" id="studio-photo-caption" type="text" placeholder="e.g. Workshop at ILS" autocomplete="off">
+              <p class="studio-hint">Captions are saved with the photo. No section on the site displays one yet, so this is kept for later.</p>
+
+              <button class="studio-button" type="submit" id="studio-photo-submit" disabled>Save photo</button>
+              <p class="studio-status" id="studio-photo-status" role="status" aria-live="polite"></p>
+            </form>
+
+            <div class="studio-card studio-preview-card">
+              <p class="studio-label">Preview</p>
+              <div class="studio-preview-frame" id="studio-preview-frame">
+                <canvas id="studio-preview-canvas" width="800" height="1067" aria-label="Cropped preview of the photo"></canvas>
+                <p class="studio-preview-empty" id="studio-preview-empty">Pick a photo to see the crop that will be saved.</p>
+              </div>
+              <dl class="studio-facts">
+                <div><dt>Saved as</dt><dd id="studio-fact-path">—</dd></div>
+                <div><dt>Size</dt><dd id="studio-fact-size">—</dd></div>
+                <div><dt>File size</dt><dd id="studio-fact-bytes">—</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="studio-footer">
+      <span>Every save is one commit to MarineXperts_Official. The live site updates about a minute later.</span>
+      <a href="index.html">View the site</a>
+    </footer>
+  </div>
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
