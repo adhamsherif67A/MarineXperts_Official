@@ -17,7 +17,7 @@ import {
   buildCommitMessage,
   replaceCardImage,
   replaceMosaicTile
-} from '../site-content-core.mjs';
+} from '../assets/site-content-core.mjs';
 
 // A tiny stand-in for the bits of the DOM these functions touch.
 const fakeDoc = {

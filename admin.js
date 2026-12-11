@@ -15,7 +15,7 @@ import {
   replaceCardImage,
   readGalleryTiles,
   replaceMosaicTile
-} from './site-content-core.mjs';
+} from './assets/site-content-core.mjs';
 
 const OWNER = 'adhamsherif67A';
 const REPO = 'MarineXperts_Official';
