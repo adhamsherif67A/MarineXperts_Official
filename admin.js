@@ -951,10 +951,6 @@ async function saveHeader() {
 // Every card container on the site, with the page it lives in. Each card inside
 // is its own gallery.
 const CARD_COLLECTIONS = [
-  { page: 'index.html', id: 'mission-cards', label: 'Home · Who we are' },
-  { page: 'index.html', id: 'journey-cards', label: 'Home · Our journey' },
-  { page: 'index.html', id: 'vehicles-cards', label: 'Home · Our ROVs' },
-  { page: 'index.html', id: 'team-cards', label: 'Home · The board' },
   { page: 'behind-the-waves.html', id: 'behind-cards', label: 'Behind the Waves' }
 ];
 
