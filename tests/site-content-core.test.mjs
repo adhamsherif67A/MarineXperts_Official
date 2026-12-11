@@ -16,7 +16,20 @@ import {
   describeApiError,
   buildCommitMessage,
   replaceCardImage,
-  replaceMosaicTile
+  replaceMosaicTile,
+  NAV_LINKS,
+  readNav,
+  applyNav,
+  resolveNavHref,
+  validateNavHref,
+  normalizeNav,
+  parseYouTubeId,
+  youtubeEmbedUrl,
+  videoAssetPathFor,
+  replaceHeroVideo,
+  addVideoCard,
+  countVideoCards,
+  bumpServiceWorkerCache
 } from '../assets/site-content-core.mjs';
 
 // A tiny stand-in for the bits of the DOM these functions touch.
@@ -219,4 +232,171 @@ test('replaceMosaicTile puts a photo in one school gallery slot', () => {
   const missingSlot = replaceMosaicTile(html, { galleryId: 'ils', index: 7 }, { path: 'x.webp', alt: 'x' });
   assert.equal(missingSlot.changed, false);
   assert.match(missingSlot.reason, /does not exist/);
+});
+
+// ---------- header links ----------
+
+const navDoc = () => {
+  const links = new Map(NAV_LINKS.map(link => [link.key, { textContent: link.label, href: link.href, attrs: { href: link.href } }]));
+  return {
+    querySelector(selector) {
+      const match = selector.match(/^\[data-nav="([a-z]+)"\]$/);
+      if (!match) return null;
+      const element = links.get(match[1]);
+      if (!element) return null;
+      return {
+        get textContent() { return element.textContent; },
+        set textContent(value) { element.textContent = value; },
+        getAttribute(name) { return element.attrs[name] || null; },
+        setAttribute(name, value) { element.attrs[name] = value; }
+      };
+    }
+  };
+};
+
+test('the header has the five links the site ships', () => {
+  assert.deepEqual(NAV_LINKS.map(link => link.key), ['mission', 'vehicles', 'campaign', 'board', 'portal']);
+  assert.equal(readNav(navDoc()).length, 5);
+});
+
+test('a fragment target points at the home page from any other page', () => {
+  assert.equal(resolveNavHref('#team', 'index.html'), '#team');
+  assert.equal(resolveNavHref('#team', 'schools.html'), 'index.html#team');
+  assert.equal(resolveNavHref('schools.html', 'schools.html'), 'schools.html');
+  assert.equal(resolveNavHref('https://example.org/x', 'schools.html'), 'https://example.org/x');
+});
+
+test('only safe header targets are accepted', () => {
+  ['#team', '#mission', 'schools.html', 'index.html#top', 'portal.html', 'https://example.org'].forEach(href => {
+    assert.equal(validateNavHref(href), true, href);
+  });
+  ['javascript:alert(1)', 'data:text/html,x', 'http://insecure.example', '#', '', 'index.html#a b', 'ftp://x'].forEach(href => {
+    assert.equal(validateNavHref(href), false, href);
+  });
+});
+
+test('saved header links are cleaned and unknown keys dropped', () => {
+  const nav = normalizeNav([
+    { key: 'mission', label: '  What we do  ', href: ' #mission ' },
+    { key: 'nope', label: 'Nope', href: '#x' },
+    { key: 'board', label: '', href: '' }
+  ]);
+  assert.deepEqual(nav, [{ key: 'mission', label: 'What we do', href: '#mission' }]);
+
+  // An entry with neither a label nor a target is dropped, not half-saved.
+  assert.deepEqual(normalizeNav([{ key: 'board', label: '', href: '' }]), []);
+  // A label alone keeps the live target.
+  assert.deepEqual(normalizeNav([{ key: 'board', label: 'Our board' }]), [{ key: 'board', label: 'Our board', href: '#team' }]);
+});
+
+test('applyNav writes labels and page-correct targets', () => {
+  const doc = navDoc();
+  const applied = applyNav(doc, [{ key: 'board', label: 'Our board', href: '#team' }], { page: 'schools.html' });
+  assert.equal(applied, 1);
+  const element = doc.querySelector('[data-nav="board"]');
+  assert.equal(element.textContent, 'Our board');
+  assert.equal(element.getAttribute('href'), 'index.html#team');
+});
+
+test('applyNav ignores an unsafe target but still sets the label', () => {
+  const doc = navDoc();
+  applyNav(doc, [{ key: 'mission', label: 'About us', href: 'javascript:alert(1)' }]);
+  const element = doc.querySelector('[data-nav="mission"]');
+  assert.equal(element.textContent, 'About us');
+  assert.equal(element.getAttribute('href'), '#mission');
+});
+
+// ---------- videos ----------
+
+test('YouTube links are recognised in every shape people paste', () => {
+  const id = 'dQw4w9WgXcQ';
+  ['https://www.youtube.com/watch?v=' + id,
+    'https://youtu.be/' + id + '?si=abc',
+    'https://www.youtube.com/watch?v=' + id + '&t=42s',
+    'https://www.youtube.com/embed/' + id,
+    'https://www.youtube.com/shorts/' + id,
+    id].forEach(value => assert.equal(parseYouTubeId(value), id, value));
+  ['', 'https://vimeo.com/12345', 'not a link', 'https://youtube.com/watch?v=short'].forEach(value => {
+    assert.equal(parseYouTubeId(value), null, value);
+  });
+});
+
+test('the embed is muted, looped and without controls', () => {
+  const url = youtubeEmbedUrl('dQw4w9WgXcQ');
+  assert.match(url, /^https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/);
+  assert.match(url, /autoplay=1/);
+  assert.match(url, /mute=1/);
+  assert.match(url, /loop=1/);
+  assert.match(url, /playlist=dQw4w9WgXcQ/);
+  assert.match(url, /controls=0/);
+});
+
+test('video files land in assets/ with the site naming', () => {
+  assert.equal(videoAssetPathFor('hero', 'Welcome Reel'), 'assets/hero-welcome-reel.mp4');
+  assert.equal(videoAssetPathFor('gallery', 'Workshop'), 'assets/video-workshop.mp4');
+  assert.equal(videoAssetPathFor('hero', '', ['assets/hero-welcome.mp4']), 'assets/hero-welcome-2.mp4');
+});
+
+test('the welcome video can be swapped for an mp4 or a YouTube link', () => {
+  const html = '<section class="hero"><div class="hero-media"><video class="hero-background-video" data-desktop-src="assets/hero-landscape.mp4" data-mobile-src="assets/hero-video.mp4" autoplay muted loop playsinline preload="metadata" aria-label="old"></video><div class="hero-video-meta">x</div></div></section>';
+
+  const file = replaceHeroVideo(html, { kind: 'file', path: 'assets/hero-new.mp4', alt: 'Team at work' });
+  assert.equal(file.changed, true);
+  assert.match(file.html, /data-desktop-src="assets\/hero-new\.mp4"/);
+  assert.match(file.html, /data-mobile-src="assets\/hero-new\.mp4"/);
+  assert.match(file.html, /aria-label="Team at work"/);
+  assert.ok(file.html.includes('<div class="hero-video-meta">x</div>'), 'the rest of the hero is untouched');
+
+  const link = replaceHeroVideo(html, { kind: 'youtube', youtubeId: 'dQw4w9WgXcQ', alt: 'Welcome' });
+  assert.equal(link.changed, true);
+  assert.match(link.html, /<iframe class="hero-background-video hero-youtube"/);
+  assert.match(link.html, /youtube\.com\/embed\/dQw4w9WgXcQ/);
+  assert.ok(!link.html.includes('<video class="hero-background-video"'), 'the video element is gone');
+
+  const nothing = replaceHeroVideo(html, { kind: 'file' });
+  assert.equal(nothing.changed, false);
+});
+
+test('a gallery card is added inside the video mosaic only', () => {
+  const html = [
+    '<section class="school-gallery"><div class="school-mosaic behind-waves-mosaic" role="group" aria-label="Videos">',
+    '<figure class="mosaic-tile behind-video-card"><div class="behind-video-frame"><video class="gallery-media"></video></div></figure>',
+    '</div></section>',
+    '<section class="closing"><div class="closing-orbit"></div></section>'
+  ].join('');
+
+  const file = addVideoCard(html, { kind: 'file', path: 'assets/video-clip.mp4', alt: 'Workshop clip' });
+  assert.equal(file.changed, true);
+  assert.equal(countVideoCards(file.html), 2);
+  assert.match(file.html, /<source src="assets\/video-clip\.mp4" type="video\/mp4">/);
+  assert.ok(file.html.indexOf('video-clip') < file.html.indexOf('</section>'), 'the card lands before the section closes');
+  assert.ok(file.html.includes('<section class="closing">'), 'the rest of the page is untouched');
+
+  const link = addVideoCard(html, { kind: 'youtube', youtubeId: 'dQw4w9WgXcQ', alt: 'Team video' });
+  assert.equal(link.changed, true);
+  assert.match(link.html, /<iframe class="gallery-media gallery-youtube"/);
+
+  const nothing = addVideoCard(html, { kind: 'file' });
+  assert.equal(nothing.changed, false);
+  assert.match(nothing.reason, /file or a YouTube link/);
+
+  const missing = addVideoCard('<html></html>', { kind: 'file', path: 'x.mp4' });
+  assert.equal(missing.changed, false);
+  assert.match(missing.reason, /not found/);
+});
+
+test('a full gallery refuses one more card', () => {
+  const cards = Array.from({ length: 8 }, () => '<figure class="mosaic-tile behind-video-card"><div class="behind-video-frame"><video class="gallery-media"></video></div></figure>').join('');
+  const html = `<div class="school-mosaic behind-waves-mosaic">${cards}</div>`;
+  const result = addVideoCard(html, { kind: 'file', path: 'assets/x.mp4' });
+  assert.equal(result.changed, false);
+  assert.match(result.reason, /8 videos/);
+});
+
+test('saving a page bumps the service worker cache', () => {
+  const bumped = bumpServiceWorkerCache("const CACHE_NAME = 'marinexperts-site-v28';");
+  assert.equal(bumped.changed, true);
+  assert.equal(bumped.cacheName, 'marinexperts-site-v29');
+  assert.match(bumped.source, /marinexperts-site-v29/);
+  assert.equal(bumpServiceWorkerCache('nothing here').changed, false);
 });

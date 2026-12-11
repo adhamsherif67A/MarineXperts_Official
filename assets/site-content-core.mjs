@@ -44,6 +44,26 @@ export const IMAGE_PRESETS = {
   }
 };
 
+// The header links are a fixed set on purpose: the studio edits their words and
+// their targets, it does not add or remove links from the design.
+export const NAV_LINKS = [
+  { key: 'mission', label: 'Our mission', href: '#mission' },
+  { key: 'vehicles', label: 'Our ROVs', href: '#vehicles' },
+  { key: 'campaign', label: 'Our Campaign', href: 'schools.html' },
+  { key: 'board', label: 'The board', href: '#team' },
+  { key: 'portal', label: 'Member portal', href: 'portal.html' }
+];
+
+const NAV_BY_KEY = new Map(NAV_LINKS.map(link => [link.key, link]));
+
+export const NAV_PAGES = ['index.html', 'schools.html', 'behind-the-waves.html'];
+
+export const VIDEO_LIMITS = {
+  maxBytes: 30 * 1024 * 1024,
+  types: ['video/mp4', 'video/webm'],
+  maxGalleryCards: 8
+};
+
 // ---------- text helpers ----------
 
 export function slugify(value) {
@@ -165,7 +185,7 @@ export function readContent(doc) {
     }
     sections[section.key] = entry;
   });
-  return { version: 1, order, sections, media: {} };
+  return { version: 1, order, sections, media: {}, nav: readNav(doc) };
 }
 
 export function bodyTextFromElement(element, mode = 'text') {
@@ -181,7 +201,7 @@ export function bodyTextFromElement(element, mode = 'text') {
 
 // ---------- applying saved content ----------
 
-export function applyContent(doc, content) {
+export function applyContent(doc, content, options = {}) {
   if (!content || typeof content !== 'object') return { applied: 0 };
   let applied = 0;
   const sections = content.sections && typeof content.sections === 'object' ? content.sections : {};
@@ -209,6 +229,7 @@ export function applyContent(doc, content) {
   });
   applyOrder(doc, content.order);
   applyMedia(doc, content.media);
+  applyNav(doc, content.nav, { page: options.page });
   return { applied };
 }
 
@@ -305,7 +326,7 @@ export function normalizeContent(raw) {
   }
   const known = new Set(SECTIONS.map(section => section.key));
   const order = Array.isArray(source.order) ? source.order.filter(key => known.has(key)) : [];
-  return { version: 1, sections, order, media };
+  return { version: 1, sections, order, media, nav: normalizeNav(source.nav) };
 }
 
 export function validateContent(content) {
@@ -323,12 +344,25 @@ export function validateContent(content) {
     });
   }
   if (content && content.order && !Array.isArray(content.order)) errors.push('Order must be a list.');
+  if (content && content.nav !== undefined) {
+    if (!Array.isArray(content.nav)) errors.push('Header links must be a list.');
+    else content.nav.forEach(item => {
+      if (!item || typeof item !== 'object') { errors.push('A header link is malformed.'); return; }
+      if (!NAV_BY_KEY.has(String(item.key || ''))) errors.push(`Unknown header link: ${item.key}`);
+      if (typeof item.label === 'string' && item.label.trim().length > 40) errors.push('A header link label is longer than 40 characters.');
+      if (typeof item.href === 'string' && item.href.trim() && !validateNavHref(item.href)) {
+        errors.push(`That header link target is not allowed: ${item.href}`);
+      }
+    });
+  }
   return { ok: errors.length === 0, errors };
 }
 
 export function buildCommitMessage(kind, detail) {
   if (kind === 'content') return 'Update site text and section order from Board Studio';
   if (kind === 'photo') return `Add ${detail || 'photo'} to assets from Board Studio`;
+  if (kind === 'header') return 'Update the header links from Board Studio';
+  if (kind === 'video') return `Update the site videos from Board Studio: ${detail || 'video'}`;
   return 'Update site from Board Studio';
 }
 
@@ -473,4 +507,215 @@ export function parseRepoUrl(url) {
   const match = String(url || '').match(/^https:\/\/github\.com\/([^/]+)\/([^/#?]+)/i);
   if (!match) return null;
   return { owner: match[1], repo: match[2].replace(/\.git$/i, '') };
+}
+
+// ---------- header links ----------
+
+export function readNav(doc) {
+  return NAV_LINKS.map(link => {
+    const element = doc.querySelector(`[data-nav="${link.key}"]`);
+    if (!element) return { key: link.key, label: link.label, href: link.href };
+    return {
+      key: link.key,
+      label: (element.textContent || '').trim() || link.label,
+      href: element.getAttribute('href') || link.href
+    };
+  });
+}
+
+export function validateNavHref(href) {
+  const value = String(href || '').trim();
+  if (!value || value.length > 120) return false;
+  if (/^#[A-Za-z][A-Za-z0-9_-]*$/.test(value)) return true;
+  if (/^(index|schools|behind-the-waves|portal)\.html(#[A-Za-z][A-Za-z0-9_-]*)?$/.test(value)) return true;
+  if (/^https:\/\/[^\s"'<>]+$/.test(value)) return true;
+  return false;
+}
+
+// A fragment means "somewhere on the home page", so on any other page it needs
+// the page prefix the site already uses for its own links.
+export function resolveNavHref(href, page = 'index.html') {
+  const target = String(href || '').trim();
+  const name = String(page || 'index.html').split('/').pop() || 'index.html';
+  if (!target) return '#top';
+  if (/^https?:\/\//i.test(target)) return target;
+  if (target.startsWith('#')) return name === 'index.html' ? target : `index.html${target}`;
+  return target;
+}
+
+export function applyNav(doc, nav, options = {}) {
+  if (!Array.isArray(nav)) return 0;
+  const page = options.page || 'index.html';
+  let applied = 0;
+  nav.forEach(item => {
+    if (!item || typeof item !== 'object') return;
+    const meta = NAV_BY_KEY.get(String(item.key || ''));
+    if (!meta) return;
+    const element = doc.querySelector(`[data-nav="${meta.key}"]`);
+    if (!element) return;
+    const label = typeof item.label === 'string' ? item.label.trim() : '';
+    const href = typeof item.href === 'string' ? item.href.trim() : '';
+    if (label) {
+      element.textContent = label;
+      applied += 1;
+    }
+    if (href && validateNavHref(href)) element.setAttribute('href', resolveNavHref(href, page));
+  });
+  return applied;
+}
+
+export function normalizeNav(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  raw.forEach(item => {
+    if (!item || typeof item !== 'object') return;
+    const meta = NAV_BY_KEY.get(String(item.key || ''));
+    if (!meta) return;
+    const label = typeof item.label === 'string' ? item.label.trim().slice(0, 40) : '';
+    const href = typeof item.href === 'string' ? item.href.trim() : '';
+    if (!label && !href) return;
+    out.push({ key: meta.key, label: label || meta.label, href: href || meta.href });
+  });
+  return out;
+}
+
+// ---------- videos ----------
+
+export function parseYouTubeId(input) {
+  const value = String(input || '').trim();
+  if (!value) return null;
+  const patterns = [
+    /youtube\.com\/watch\?[^#]*\bv=([A-Za-z0-9_-]{11})/,
+    /youtu\.be\/([A-Za-z0-9_-]{11})/,
+    /youtube\.com\/embed\/([A-Za-z0-9_-]{11})/,
+    /youtube\.com\/shorts\/([A-Za-z0-9_-]{11})/,
+    /youtube\.com\/live\/([A-Za-z0-9_-]{11})/,
+    /^([A-Za-z0-9_-]{11})$/
+  ];
+  for (const pattern of patterns) {
+    const match = value.match(pattern);
+    if (match) return match[1];
+  }
+  return null;
+}
+
+export function youtubeEmbedUrl(id, options = {}) {
+  const params = new URLSearchParams({
+    autoplay: '1',
+    mute: '1',
+    playsinline: '1',
+    controls: options.controls ? '1' : '0',
+    modestbranding: '1',
+    rel: '0'
+  });
+  if (options.loop !== false) {
+    params.set('loop', '1');
+    params.set('playlist', id);
+  }
+  return `https://www.youtube.com/embed/${id}?${params.toString()}`;
+}
+
+export function videoAssetPathFor(scope, name, existingPaths = []) {
+  const prefix = scope === 'hero' ? 'hero' : 'video';
+  const slug = slugify(name) || (scope === 'hero' ? 'welcome' : 'clip');
+  const taken = new Set(existingPaths.map(item => String(item).toLowerCase()));
+  let candidate = `assets/${prefix}-${slug}.mp4`;
+  let counter = 2;
+  while (taken.has(candidate.toLowerCase())) {
+    candidate = `assets/${prefix}-${slug}-${counter}.mp4`;
+    counter += 1;
+  }
+  return candidate;
+}
+
+function escapeAttribute(value) {
+  return String(value || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function heroFileMarkup({ path, alt }) {
+  if (!path) return null;
+  const label = escapeAttribute(alt || 'MarineXperts welcome video');
+  return `<video class="hero-background-video" data-desktop-src="${escapeAttribute(path)}" data-mobile-src="${escapeAttribute(path)}" autoplay muted loop playsinline preload="metadata" aria-label="${label}"></video>`;
+}
+
+function heroYoutubeMarkup({ youtubeId, alt }) {
+  if (!youtubeId) return null;
+  const label = escapeAttribute(alt || 'MarineXperts welcome video');
+  return `<iframe class="hero-background-video hero-youtube" src="${escapeAttribute(youtubeEmbedUrl(youtubeId))}" title="${label}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+}
+
+export function replaceHeroVideo(html, spec = {}) {
+  const source = String(html || '');
+  const open = source.match(/<video class="hero-background-video"[^>]*>/);
+  if (!open) return { html: source, changed: false, reason: 'The welcome video was not found in index.html.' };
+  const start = open.index;
+  const close = source.indexOf('</video>', start);
+  if (close === -1) return { html: source, changed: false, reason: 'The welcome video markup is malformed.' };
+  const markup = spec.kind === 'youtube' ? heroYoutubeMarkup(spec) : heroFileMarkup(spec);
+  if (!markup) return { html: source, changed: false, reason: 'Give a video file or a YouTube link first.' };
+  return { html: source.slice(0, start) + markup + source.slice(close + '</video>'.length), changed: true };
+}
+
+function videoCardMarkup(spec) {
+  const label = escapeAttribute(spec.alt || spec.name || 'MarineXperts video');
+  if (spec.kind === 'youtube') {
+    if (!spec.youtubeId) return null;
+    return `<figure class="mosaic-tile behind-video-card">
+            <div class="behind-video-frame">
+              <iframe class="gallery-media gallery-youtube" src="${escapeAttribute(youtubeEmbedUrl(spec.youtubeId))}" title="${label}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            </div>
+          </figure>`;
+  }
+  if (!spec.path) return null;
+  return `<figure class="mosaic-tile behind-video-card">
+            <div class="behind-video-frame">
+              <video class="gallery-media" autoplay muted loop playsinline preload="metadata" aria-label="${label}"><source src="${escapeAttribute(spec.path)}" type="video/mp4">Your browser does not support embedded video.</video>
+            </div>
+          </figure>`;
+}
+
+export function countVideoCards(html) {
+  return (String(html || '').match(/class="mosaic-tile behind-video-card"/g) || []).length;
+}
+
+export function addVideoCard(html, spec = {}) {
+  const source = String(html || '');
+  const marker = '<div class="school-mosaic behind-waves-mosaic"';
+  const start = source.indexOf(marker);
+  if (start === -1) return { html: source, changed: false, reason: 'The video gallery was not found in behind-the-waves.html.' };
+  const gridOpen = source.indexOf('>', start) + 1;
+  let depth = 1;
+  let cursor = gridOpen;
+  let end = -1;
+  while (cursor < source.length) {
+    const nextOpen = source.indexOf('<div', cursor);
+    const nextClose = source.indexOf('</div>', cursor);
+    if (nextClose === -1) break;
+    if (nextOpen !== -1 && nextOpen < nextClose) {
+      depth += 1;
+      cursor = nextOpen + 4;
+    } else {
+      depth -= 1;
+      cursor = nextClose + 6;
+      if (depth === 0) { end = nextClose; break; }
+    }
+  }
+  if (end === -1) return { html: source, changed: false, reason: 'The video gallery markup is malformed.' };
+  if (countVideoCards(source.slice(gridOpen, end)) >= VIDEO_LIMITS.maxGalleryCards) {
+    return { html: source, changed: false, reason: `The gallery already has ${VIDEO_LIMITS.maxGalleryCards} videos.` };
+  }
+  const card = videoCardMarkup(spec);
+  if (!card) return { html: source, changed: false, reason: 'Give a video file or a YouTube link first.' };
+  const before = source.slice(0, end).replace(/\s*$/, '\n          ');
+  return { html: `${before}${card}\n        ${source.slice(end)}`, changed: true };
+}
+
+// A changed page only reaches installed visitors when the service worker cache
+// name moves, so every save that touches a page bumps it.
+export function bumpServiceWorkerCache(swSource) {
+  const source = String(swSource || '');
+  const match = source.match(/marinexperts-site-v(\d+)/);
+  if (!match) return { source, changed: false, cacheName: null };
+  const next = `marinexperts-site-v${Number(match[1]) + 1}`;
+  return { source: source.replace(match[0], next), changed: true, cacheName: next };
 }

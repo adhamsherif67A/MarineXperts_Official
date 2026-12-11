@@ -14,7 +14,17 @@ import {
   readBoardMembers,
   replaceCardImage,
   readGalleryTiles,
-  replaceMosaicTile
+  replaceMosaicTile,
+  NAV_LINKS,
+  normalizeNav,
+  validateNavHref,
+  parseYouTubeId,
+  youtubeEmbedUrl,
+  videoAssetPathFor,
+  replaceHeroVideo,
+  addVideoCard,
+  bumpServiceWorkerCache,
+  VIDEO_LIMITS
 } from './assets/site-content-core.mjs';
 
 const OWNER = 'adhamsherif67A';
@@ -34,7 +44,18 @@ const state = {
   members: [],
   galleries: [],
   schoolsHtml: '',
-  photo: null
+  behindHtml: '',
+  swSource: '',
+  photo: null,
+  video: null
+};
+
+const NAV_SLOTS = {
+  mission: 'Left · first',
+  vehicles: 'Left · second',
+  campaign: 'Right · first',
+  board: 'Right · second',
+  portal: 'Right · third'
 };
 
 const $ = id => document.getElementById(id);
@@ -64,14 +85,25 @@ function encodeBytes(buffer) {
   return btoa(binary);
 }
 
-function setStatus(element, message, kind = '') {
+// The message stays plain text; anything richer is passed as nodes so the
+// status never prints markup at the reader.
+function setStatus(element, message, kind = '', extras = []) {
   if (!element) return;
   element.className = `studio-status${kind ? ` is-${kind}` : ''}`;
-  element.textContent = message || '';
+  element.replaceChildren();
+  if (message) element.append(document.createTextNode(message));
+  extras.forEach(item => {
+    element.append(typeof item === 'string' ? document.createTextNode(item) : item);
+  });
 }
 
 function commitLink(sha) {
-  return `<a href="https://github.com/${OWNER}/${REPO}/commit/${sha}" target="_blank" rel="noopener">See the commit</a>`;
+  const link = document.createElement('a');
+  link.href = `https://github.com/${OWNER}/${REPO}/commit/${sha}`;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = 'See the commit';
+  return link;
 }
 
 class ApiError extends Error {
@@ -149,15 +181,19 @@ async function loadRepoState() {
   const status = $('studio-content-status');
   setStatus(status, 'Loading the live page…');
   try {
-    const [pageResponse, schoolsResponse, assetResponse, contentResponse] = await Promise.all([
+    const [pageResponse, schoolsResponse, behindResponse, swResponse, assetResponse, contentResponse] = await Promise.all([
       fetch(`index.html?_=${Date.now()}`, { cache: 'no-store' }),
       fetch(`schools.html?_=${Date.now()}`, { cache: 'no-store' }),
+      fetch(`behind-the-waves.html?_=${Date.now()}`, { cache: 'no-store' }),
+      fetch(`sw.js?_=${Date.now()}`, { cache: 'no-store' }),
       api(`/repos/${OWNER}/${REPO}/contents/assets?ref=${state.branch}`),
       api(`/repos/${OWNER}/${REPO}/contents/${CONTENT_PATH}?ref=${state.branch}`)
     ]);
 
     state.indexHtml = await pageResponse.text();
     state.schoolsHtml = await schoolsResponse.text();
+    state.behindHtml = await behindResponse.text();
+    state.swSource = await swResponse.text();
     const doc = new DOMParser().parseFromString(state.indexHtml, 'text/html');
     state.live = readContent(doc);
     state.members = readBoardMembers(doc);
@@ -181,7 +217,9 @@ async function loadRepoState() {
 
     state.working = mergeContent(state.live, state.saved);
     renderEditor();
+    renderNav();
     renderPhotoForm();
+    updateVideoUi();
     setStatus(status, '');
   } catch (error) {
     setStatus(status, error instanceof ApiError ? error.message : 'The live page could not be loaded. Reload to try again.', 'error');
@@ -202,6 +240,7 @@ function mergeContent(live, saved) {
     merged.order = order;
   }
   merged.media = { ...(base.media || {}), ...(saved.media || {}) };
+  merged.nav = saved.nav && saved.nav.length ? normalizeNav(saved.nav) : normalizeNav(base.nav || NAV_LINKS);
   return merged;
 }
 
@@ -346,7 +385,7 @@ async function saveContent() {
     const json = JSON.stringify(payload, null, 2) + '\n';
     const result = await commitFiles([{ path: CONTENT_PATH, base64: encodeText(json) }], buildCommitMessage('content'));
     state.saved = payload;
-    setStatus(status, `Saved. ${commitLink(result.sha)} The live site updates in about a minute, once GitHub Pages finishes its build.`, 'good');
+    setStatus(status, 'Saved. ', 'good', [commitLink(result.sha), ' The live site updates in about a minute, once GitHub Pages finishes its build.']);
   } catch (error) {
     setStatus(status, error instanceof ApiError ? error.message : `The save failed: ${error.message}`, 'error');
   } finally {
@@ -578,6 +617,7 @@ async function uploadPhoto(event) {
     const files = [{ path, base64: encodeBytes(buffer) }];
     const messages = [`Add ${path.split('/').pop()} to the site`];
 
+    let pageChanged = false;
     if (target.startsWith('board:')) {
       const member = target.slice('board:'.length);
       const swap = replaceCardImage(state.indexHtml, member, { path, alt });
@@ -585,6 +625,7 @@ async function uploadPhoto(event) {
       state.indexHtml = swap.html;
       files.push({ path: 'index.html', base64: encodeText(swap.html) });
       messages.push(`use it for ${member}`);
+      pageChanged = true;
     } else if (target.startsWith('gallery:')) {
       const [, galleryId, tileIndex] = target.split(':');
       const swap = replaceMosaicTile(state.schoolsHtml, { galleryId, index: Number(tileIndex) }, { path, alt });
@@ -592,6 +633,7 @@ async function uploadPhoto(event) {
       state.schoolsHtml = swap.html;
       files.push({ path: 'schools.html', base64: encodeText(swap.html) });
       messages.push(`add it to the ${galleryId.toUpperCase()} gallery`);
+      pageChanged = true;
     }
 
     if (alt || caption) {
@@ -602,9 +644,17 @@ async function uploadPhoto(event) {
       state.working = payload;
     }
 
+    if (pageChanged) {
+      const bump = bumpServiceWorkerCache(state.swSource);
+      if (bump.changed) {
+        state.swSource = bump.source;
+        files.push({ path: 'sw.js', base64: encodeText(bump.source) });
+      }
+    }
+
     const result = await commitFiles(files, `Update the site from Board Studio: ${messages.join(', ')}`);
     state.assetPaths.push(path);
-    setStatus(status, `Saved as ${path}. ${commitLink(result.sha)} The live site updates in about a minute.`, 'good');
+    setStatus(status, `Saved as ${path}. `, 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
     state.photo = null;
     $('studio-photo-file').value = '';
     $('studio-photo-name').value = '';
@@ -618,6 +668,280 @@ async function uploadPhoto(event) {
     await loadRepoState();
   } catch (error) {
     setStatus(status, error instanceof ApiError ? error.message : `The photo was not saved: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ---------- header links ----------
+
+function renderNav() {
+  const list = $('studio-nav-list');
+  if (!list) return;
+  list.replaceChildren();
+  if (!state.working) return;
+  if (!Array.isArray(state.working.nav) || !state.working.nav.length) {
+    state.working.nav = normalizeNav(NAV_LINKS);
+  }
+  state.working.nav.forEach((item, index) => {
+    const row = document.createElement('div');
+    row.className = 'studio-nav-row';
+
+    const slot = document.createElement('span');
+    slot.className = 'studio-nav-slot';
+    slot.textContent = `${String(index + 1).padStart(2, '0')} · ${NAV_SLOTS[item.key] || 'Link'}`;
+    row.append(slot);
+
+    const grid = document.createElement('div');
+    grid.className = 'studio-field-grid';
+
+    const labelField = document.createElement('label');
+    labelField.innerHTML = '<span class="studio-inline-label">Label</span>';
+    const labelInput = document.createElement('input');
+    labelInput.className = 'studio-input';
+    labelInput.type = 'text';
+    labelInput.maxLength = 40;
+    labelInput.value = item.label;
+    labelInput.addEventListener('input', () => {
+      state.working.nav[index] = { ...state.working.nav[index], label: labelInput.value };
+      setStatus($('studio-header-status'), 'Unsaved changes.');
+    });
+    labelField.append(labelInput);
+
+    const targetField = document.createElement('label');
+    targetField.innerHTML = '<span class="studio-inline-label">Goes to</span>';
+    const targetInput = document.createElement('input');
+    targetInput.className = 'studio-input';
+    targetInput.type = 'text';
+    targetInput.spellcheck = false;
+    targetInput.value = item.href;
+    targetInput.addEventListener('input', () => {
+      state.working.nav[index] = { ...state.working.nav[index], href: targetInput.value };
+      setStatus($('studio-header-status'), 'Unsaved changes.');
+    });
+    targetField.append(targetInput);
+
+    grid.append(labelField, targetField);
+    row.append(grid);
+    list.append(row);
+  });
+}
+
+async function saveHeader() {
+  const status = $('studio-header-status');
+  const button = $('studio-save-header');
+  if (!state.canWrite) {
+    setStatus(status, 'This token cannot write to the repository, so nothing can be saved.', 'error');
+    return;
+  }
+  const nav = normalizeNav(state.working && state.working.nav ? state.working.nav : []);
+  const badTarget = nav.find(item => !validateNavHref(item.href));
+  if (badTarget) {
+    setStatus(status, `That target is not allowed: ${badTarget.href}. Use #section, a page name, or an https link.`, 'error');
+    return;
+  }
+  const badLabel = nav.find(item => !item.label.trim());
+  if (badLabel) {
+    setStatus(status, 'Every link needs a label.', 'error');
+    return;
+  }
+  button.disabled = true;
+  setStatus(status, 'Saving to GitHub…');
+  try {
+    const payload = normalizeContent(state.working);
+    payload.nav = nav;
+    const check = validateContent(payload);
+    if (!check.ok) throw new Error(check.errors.join(' '));
+    const json = JSON.stringify(payload, null, 2) + '\n';
+    const result = await commitFiles([{ path: CONTENT_PATH, base64: encodeText(json) }], buildCommitMessage('header'));
+    state.working = payload;
+    state.saved = payload;
+    setStatus(status, 'Saved. ', 'good', [commitLink(result.sha), ' The header updates on every page in about a minute.']);
+  } catch (error) {
+    setStatus(status, error instanceof ApiError ? error.message : `The header was not saved: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ---------- videos ----------
+
+const videoWhere = () => $('studio-video-where').value;
+const videoSource = () => $('studio-video-source').value;
+
+function videoTargetPath() {
+  const scope = videoWhere() === 'hero' ? 'hero' : 'gallery';
+  return videoAssetPathFor(scope, $('studio-video-name').value || 'clip', state.assetPaths);
+}
+
+function updateVideoUi() {
+  const source = videoSource();
+  $('studio-video-file-row').hidden = source !== 'file';
+  $('studio-video-url-row').hidden = source !== 'youtube';
+  const path = videoTargetPath();
+  const where = videoWhere();
+  $('studio-video-path-hint').textContent = source === 'youtube'
+    ? `No file is saved. The link goes into ${where === 'hero' ? 'index.html' : 'behind-the-waves.html'}.`
+    : path;
+  $('studio-fact-video-path').textContent = source === 'youtube'
+    ? (where === 'hero' ? 'index.html · YouTube link' : 'behind-the-waves.html · YouTube link')
+    : path;
+  const ready = source === 'youtube'
+    ? Boolean(parseYouTubeId($('studio-video-url').value))
+    : Boolean(state.video && state.video.file);
+  $('studio-video-submit').disabled = !state.canWrite || !ready;
+}
+
+function renderVideoPreview() {
+  const frame = $('studio-video-preview');
+  const empty = $('studio-video-empty');
+  frame.querySelectorAll('video, iframe').forEach(node => node.remove());
+  $('studio-fact-video-length').textContent = '—';
+  $('studio-fact-video-bytes').textContent = '—';
+
+  if (videoSource() === 'youtube') {
+    const id = parseYouTubeId($('studio-video-url').value);
+    $('studio-video-url-hint').textContent = id
+      ? `YouTube video ${id} recognised.`
+      : 'Any normal YouTube link works. It plays muted and looped, without controls.';
+    if (!id) {
+      empty.hidden = false;
+      frame.classList.remove('has-image');
+      updateVideoUi();
+      return;
+    }
+    const iframe = document.createElement('iframe');
+    iframe.src = youtubeEmbedUrl(id);
+    iframe.title = 'YouTube preview';
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+    iframe.setAttribute('allowfullscreen', '');
+    frame.append(iframe);
+    empty.hidden = true;
+    frame.classList.add('has-image');
+    $('studio-fact-video-length').textContent = 'from YouTube';
+    $('studio-fact-video-bytes').textContent = 'no file saved';
+    updateVideoUi();
+    return;
+  }
+
+  if (!state.video || !state.video.file) {
+    empty.hidden = false;
+    frame.classList.remove('has-image');
+    updateVideoUi();
+    return;
+  }
+  const video = document.createElement('video');
+  video.src = state.video.url;
+  video.muted = true;
+  video.loop = true;
+  video.autoplay = true;
+  video.playsInline = true;
+  video.controls = true;
+  video.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(video.duration)) {
+      $('studio-fact-video-length').textContent = `${Math.round(video.duration)}s`;
+    }
+  });
+  frame.append(video);
+  empty.hidden = true;
+  frame.classList.add('has-image');
+  $('studio-fact-video-bytes').textContent = formatBytes(state.video.file.size);
+  updateVideoUi();
+}
+
+function loadVideoFile(file) {
+  const status = $('studio-video-status');
+  if (!file) return;
+  if (!VIDEO_LIMITS.types.includes(file.type)) {
+    setStatus(status, 'That file is not an mp4 or webm. Export it as mp4 and try again.', 'error');
+    return;
+  }
+  if (file.size > VIDEO_LIMITS.maxBytes) {
+    setStatus(status, `That video is ${formatBytes(file.size)}. Keep it under ${formatBytes(VIDEO_LIMITS.maxBytes)} so the save stays reliable.`, 'error');
+    return;
+  }
+  if (state.video && state.video.url) URL.revokeObjectURL(state.video.url);
+  state.video = { file, url: URL.createObjectURL(file) };
+  if (!$('studio-video-name').value) {
+    $('studio-video-name').value = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+  }
+  setStatus(status, 'Video ready. Check it, then save it.');
+  renderVideoPreview();
+}
+
+function resetVideoForm() {
+  if (state.video && state.video.url) URL.revokeObjectURL(state.video.url);
+  state.video = null;
+  $('studio-video-file').value = '';
+  $('studio-video-url').value = '';
+  $('studio-video-name').value = '';
+  $('studio-video-alt').value = '';
+  renderVideoPreview();
+}
+
+async function saveVideo(event) {
+  event.preventDefault();
+  const status = $('studio-video-status');
+  const button = $('studio-video-submit');
+  if (!state.canWrite) {
+    setStatus(status, 'This token cannot write to the repository, so nothing can be saved.', 'error');
+    return;
+  }
+  const where = videoWhere();
+  const source = videoSource();
+  const alt = $('studio-video-alt').value.trim() || $('studio-video-name').value.trim() || 'MarineXperts video';
+  const files = [];
+  const messages = [];
+  let path = null;
+  let youtubeId = null;
+
+  if (source === 'youtube') {
+    youtubeId = parseYouTubeId($('studio-video-url').value);
+    if (!youtubeId) {
+      setStatus(status, 'That is not a YouTube link I recognise. Paste the full link from the address bar.', 'error');
+      return;
+    }
+  } else {
+    if (!state.video || !state.video.file) {
+      setStatus(status, 'Pick an mp4 first.', 'error');
+      return;
+    }
+    path = videoTargetPath();
+    const buffer = await state.video.file.arrayBuffer();
+    files.push({ path, base64: encodeBytes(buffer) });
+    messages.push(`add ${path.split('/').pop()}`);
+  }
+
+  button.disabled = true;
+  setStatus(status, 'Saving to GitHub…');
+  try {
+    if (where === 'hero') {
+      const swap = replaceHeroVideo(state.indexHtml, { kind: youtubeId ? 'youtube' : 'file', path, youtubeId, alt });
+      if (!swap.changed) throw new Error(swap.reason || 'The welcome video could not be updated.');
+      state.indexHtml = swap.html;
+      files.push({ path: 'index.html', base64: encodeText(swap.html) });
+      messages.push(youtubeId ? 'use a YouTube link as the welcome video' : 'use it as the welcome video');
+    } else {
+      const added = addVideoCard(state.behindHtml, { kind: youtubeId ? 'youtube' : 'file', path, youtubeId, alt, name: $('studio-video-name').value.trim() });
+      if (!added.changed) throw new Error(added.reason || 'The gallery could not be updated.');
+      state.behindHtml = added.html;
+      files.push({ path: 'behind-the-waves.html', base64: encodeText(added.html) });
+      messages.push(youtubeId ? 'add a YouTube video to the gallery' : 'add it to the video gallery');
+    }
+
+    const bump = bumpServiceWorkerCache(state.swSource);
+    if (bump.changed) {
+      state.swSource = bump.source;
+      files.push({ path: 'sw.js', base64: encodeText(bump.source) });
+    }
+
+    const result = await commitFiles(files, `Update the site from Board Studio: ${messages.join(', ')}`);
+    if (path) state.assetPaths.push(path);
+    setStatus(status, where === 'hero' ? 'Saved. ' : 'Added. ', 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
+    resetVideoForm();
+    await loadRepoState();
+  } catch (error) {
+    setStatus(status, error instanceof ApiError ? error.message : `The video was not saved: ${error.message}`, 'error');
   } finally {
     button.disabled = false;
   }
@@ -638,12 +962,38 @@ function wire() {
   document.querySelectorAll('.studio-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       document.querySelectorAll('.studio-tab').forEach(other => other.classList.toggle('is-active', other === tab));
-      $('panel-content').hidden = tab.dataset.panel !== 'content';
-      $('panel-photos').hidden = tab.dataset.panel !== 'photos';
+      document.querySelectorAll('.studio-panel').forEach(panel => {
+        panel.hidden = panel.id !== `panel-${tab.dataset.panel}`;
+      });
+      if (tab.dataset.panel === 'videos') renderVideoPreview();
     });
   });
 
   $('studio-save-content').addEventListener('click', saveContent);
+  $('studio-save-header').addEventListener('click', saveHeader);
+
+  $('studio-video-where').addEventListener('change', () => { updateVideoUi(); renderVideoPreview(); });
+  $('studio-video-source').addEventListener('change', () => { renderVideoPreview(); });
+  $('studio-video-url').addEventListener('input', () => { renderVideoPreview(); });
+  $('studio-video-name').addEventListener('input', updateVideoUi);
+  $('studio-video-form').addEventListener('submit', saveVideo);
+
+  const videoInput = $('studio-video-file');
+  videoInput.addEventListener('change', () => loadVideoFile(videoInput.files && videoInput.files[0]));
+
+  const videoDrop = $('studio-video-drop');
+  ['dragenter', 'dragover'].forEach(type => videoDrop.addEventListener(type, event => {
+    event.preventDefault();
+    videoDrop.classList.add('is-over');
+  }));
+  ['dragleave', 'drop'].forEach(type => videoDrop.addEventListener(type, event => {
+    event.preventDefault();
+    videoDrop.classList.remove('is-over');
+  }));
+  videoDrop.addEventListener('drop', event => {
+    const file = event.dataTransfer?.files?.[0];
+    if (file) loadVideoFile(file);
+  });
 
   const fileInput = $('studio-photo-file');
   fileInput.addEventListener('change', () => loadPhotoFile(fileInput.files && fileInput.files[0]));

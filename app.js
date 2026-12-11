@@ -24,7 +24,8 @@ if (menuButton && topbar) {
 }
 
 const heroVideo = document.querySelector('.hero-background-video');
-if (heroVideo) {
+// The welcome video can be a YouTube embed instead of a video element.
+if (heroVideo && heroVideo.tagName === 'VIDEO') {
   const mobileLayout = window.matchMedia('(max-width: 640px)');
   const updateHeroVideo = () => {
     const source = mobileLayout.matches ? heroVideo.dataset.mobileSrc : heroVideo.dataset.desktopSrc;

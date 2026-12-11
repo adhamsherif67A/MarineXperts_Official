@@ -63,7 +63,9 @@
 
         <nav class="studio-tabs" aria-label="Board Studio sections">
           <button class="studio-tab is-active" type="button" data-panel="content">Text &amp; order</button>
+          <button class="studio-tab" type="button" data-panel="header">Header</button>
           <button class="studio-tab" type="button" data-panel="photos">Photos</button>
+          <button class="studio-tab" type="button" data-panel="videos">Videos</button>
         </nav>
 
         <section class="studio-panel" id="panel-content">
@@ -77,6 +79,22 @@
           </div>
           <div class="studio-section-list" id="studio-section-list"></div>
           <p class="studio-status" id="studio-content-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="studio-panel" id="panel-header" hidden>
+          <div class="studio-panel-head">
+            <div>
+              <p class="studio-eyebrow">Site header</p>
+              <h2>Menu links</h2>
+              <p class="studio-hint">The five links in the header, on every page. Change the words, or where a link goes. The design keeps five links, so this edits them rather than adding more.</p>
+            </div>
+            <button class="studio-button" type="button" id="studio-save-header">Save header</button>
+          </div>
+          <div class="studio-card">
+            <div class="studio-nav-list" id="studio-nav-list"></div>
+            <p class="studio-hint">A target is a section on the home page such as <code>#team</code>, a page such as <code>schools.html</code>, or a full <code>https://</code> link.</p>
+            <p class="studio-status" id="studio-header-status" role="status" aria-live="polite"></p>
+          </div>
         </section>
 
         <section class="studio-panel" id="panel-photos" hidden>
@@ -131,6 +149,70 @@
                 <div><dt>Saved as</dt><dd id="studio-fact-path">—</dd></div>
                 <div><dt>Size</dt><dd id="studio-fact-size">—</dd></div>
                 <div><dt>File size</dt><dd id="studio-fact-bytes">—</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <section class="studio-panel" id="panel-videos" hidden>
+          <div class="studio-panel-head">
+            <div>
+              <p class="studio-eyebrow">Media</p>
+              <h2>Videos</h2>
+              <p class="studio-hint">Replace the welcome video at the top of the home page, or add a card to the Behind the Waves gallery. Upload an mp4 that is saved into the site, or paste a YouTube link that plays in the same place.</p>
+            </div>
+          </div>
+
+          <div class="studio-photo-grid">
+            <form class="studio-card" id="studio-video-form">
+              <label class="studio-label" for="studio-video-where">Where</label>
+              <select class="studio-input" id="studio-video-where">
+                <option value="hero">Welcome video · top of the home page</option>
+                <option value="gallery">New card · Behind the Waves gallery</option>
+              </select>
+
+              <label class="studio-label" for="studio-video-source">How</label>
+              <select class="studio-input" id="studio-video-source">
+                <option value="file">Upload an mp4, saved into assets/</option>
+                <option value="youtube">Paste a YouTube link</option>
+              </select>
+
+              <div id="studio-video-file-row">
+                <label class="studio-label" for="studio-video-file">Video file</label>
+                <label class="studio-drop" id="studio-video-drop">
+                  <input id="studio-video-file" type="file" accept="video/mp4,video/webm">
+                  <span class="studio-drop-icon" aria-hidden="true">+</span>
+                  <strong>Drop an mp4 here or browse</strong>
+                  <small>mp4 or webm, up to 30 MB</small>
+                </label>
+              </div>
+
+              <div id="studio-video-url-row" hidden>
+                <label class="studio-label" for="studio-video-url">YouTube link</label>
+                <input class="studio-input" id="studio-video-url" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+                <p class="studio-hint" id="studio-video-url-hint">Any normal YouTube link works. It plays muted and looped, without controls.</p>
+              </div>
+
+              <label class="studio-label" for="studio-video-name">Name</label>
+              <input class="studio-input" id="studio-video-name" type="text" placeholder="Welcome reel" autocomplete="off">
+              <p class="studio-hint" id="studio-video-path-hint">assets/video-welcome-reel.mp4</p>
+
+              <label class="studio-label" for="studio-video-alt">Alt text (read out by screen readers)</label>
+              <input class="studio-input" id="studio-video-alt" type="text" placeholder="Describe what the video shows" autocomplete="off">
+
+              <button class="studio-button" type="submit" id="studio-video-submit" disabled>Save video</button>
+              <p class="studio-status" id="studio-video-status" role="status" aria-live="polite"></p>
+            </form>
+
+            <div class="studio-card studio-preview-card">
+              <p class="studio-label">Preview</p>
+              <div class="studio-preview-frame studio-video-frame" id="studio-video-preview">
+                <p class="studio-preview-empty" id="studio-video-empty">Pick an mp4 or paste a YouTube link to see it here.</p>
+              </div>
+              <dl class="studio-facts">
+                <div><dt>Saved as</dt><dd id="studio-fact-video-path">—</dd></div>
+                <div><dt>Length</dt><dd id="studio-fact-video-length">—</dd></div>
+                <div><dt>File size</dt><dd id="studio-fact-video-bytes">—</dd></div>
               </dl>
             </div>
           </div>
