@@ -17,6 +17,9 @@ import {
   replaceMosaicTile,
   addBehindPhotoCard,
   countBehindPhotoCards,
+  replaceCommunityTile,
+  leadPhotoFromGallery,
+  setHeroMedia,
   NAV_LINKS,
   normalizeNav,
   validateNavHref,
@@ -528,6 +531,22 @@ function renderPhotoForm() {
   behindGroup.append(behindOption);
   placeSelect.append(behindGroup);
 
+  const teaserGroup = document.createElement('optgroup');
+  teaserGroup.label = 'Home page gallery teaser';
+  const fieldNotesOption = document.createElement('option');
+  fieldNotesOption.value = 'community:field-notes';
+  fieldNotesOption.textContent = 'Field notes tile · the big one reading "Photo gallery"';
+  teaserGroup.append(fieldNotesOption);
+  placeSelect.append(teaserGroup);
+
+  const heroGroup = document.createElement('optgroup');
+  heroGroup.label = 'Schools page';
+  const heroOption = document.createElement('option');
+  heroOption.value = 'hero:schools';
+  heroOption.textContent = 'Hero photo · the circle beside the heading';
+  heroGroup.append(heroOption);
+  placeSelect.append(heroGroup);
+
   placeSelect.addEventListener('change', () => {
     const value = placeSelect.value;
     const presetSelect = $('studio-photo-preset');
@@ -544,6 +563,9 @@ function renderPhotoForm() {
       if (option && option.dataset.caption && !$('studio-photo-alt').value.trim()) {
         $('studio-photo-alt').value = option.dataset.caption;
       }
+    } else if (value.startsWith('community:') || value === 'hero:schools') {
+      presetSelect.value = 'wide';
+      updatePresetNote();
     } else if (value.startsWith('board:')) {
       presetSelect.value = 'board';
       updatePresetNote();
@@ -689,6 +711,32 @@ async function uploadPhoto(event) {
       files.push({ path: 'schools.html', base64: encodeText(swap.html) });
       messages.push(`add it to the ${galleryId.toUpperCase()} gallery`);
       pageChanged = true;
+      // The home page teaser shows the first photo of each school gallery, so a
+      // gallery save fills its tile in the same commit.
+      const lead = leadPhotoFromGallery(new DOMParser().parseFromString(swap.html, 'text/html'), galleryId);
+      if (lead && lead.path) {
+        const teaser = replaceCommunityTile(state.indexHtml, galleryId, lead);
+        if (teaser.changed) {
+          state.indexHtml = teaser.html;
+          files.push({ path: 'index.html', base64: encodeText(teaser.html) });
+          messages.push(`show it on the home page teaser`);
+        }
+      }
+    } else if (target.startsWith('community:')) {
+      const key = target.slice('community:'.length);
+      const swap = replaceCommunityTile(state.indexHtml, key, { path, alt });
+      if (!swap.changed) throw new Error(swap.reason || 'That teaser tile could not be updated.');
+      state.indexHtml = swap.html;
+      files.push({ path: 'index.html', base64: encodeText(swap.html) });
+      messages.push('fill the field notes tile on the home page');
+      pageChanged = true;
+    } else if (target === 'hero:schools') {
+      const swap = setHeroMedia(state.schoolsHtml, { kind: 'photo', path, alt });
+      if (!swap.changed) throw new Error(swap.reason || 'The schools page hero could not be updated.');
+      state.schoolsHtml = swap.html;
+      files.push({ path: 'schools.html', base64: encodeText(swap.html) });
+      messages.push('set the photo in the schools page hero');
+      pageChanged = true;
     }
 
     if (alt || caption) {
@@ -824,6 +872,16 @@ async function saveHeader() {
 const videoWhere = () => $('studio-video-where').value;
 const videoSource = () => $('studio-video-source').value;
 
+const VIDEO_PAGE = {
+  hero: 'index.html',
+  gallery: 'behind-the-waves.html',
+  'schools-hero': 'schools.html'
+};
+
+function videoPageName() {
+  return VIDEO_PAGE[videoWhere()] || 'behind-the-waves.html';
+}
+
 function videoTargetPath() {
   const scope = videoWhere() === 'hero' ? 'hero' : 'gallery';
   return videoAssetPathFor(scope, $('studio-video-name').value || 'clip', state.assetPaths);
@@ -836,10 +894,10 @@ function updateVideoUi() {
   const path = videoTargetPath();
   const where = videoWhere();
   $('studio-video-path-hint').textContent = source === 'youtube'
-    ? `No file is saved. The link goes into ${where === 'hero' ? 'index.html' : 'behind-the-waves.html'}.`
+    ? `No file is saved. The link goes into ${videoPageName()}.`
     : path;
   $('studio-fact-video-path').textContent = source === 'youtube'
-    ? (where === 'hero' ? 'index.html · YouTube link' : 'behind-the-waves.html · YouTube link')
+    ? `${videoPageName()} · YouTube link`
     : path;
   const ready = source === 'youtube'
     ? Boolean(parseYouTubeId($('studio-video-url').value))
@@ -976,6 +1034,12 @@ async function saveVideo(event) {
       state.indexHtml = swap.html;
       files.push({ path: 'index.html', base64: encodeText(swap.html) });
       messages.push(youtubeId ? 'use a YouTube link as the welcome video' : 'use it as the welcome video');
+    } else if (where === 'schools-hero') {
+      const swap = setHeroMedia(state.schoolsHtml, { kind: youtubeId ? 'youtube' : 'file', path, youtubeId, alt });
+      if (!swap.changed) throw new Error(swap.reason || 'The schools page hero could not be updated.');
+      state.schoolsHtml = swap.html;
+      files.push({ path: 'schools.html', base64: encodeText(swap.html) });
+      messages.push('set the video in the schools page hero');
     } else {
       const added = addVideoCard(state.behindHtml, { kind: youtubeId ? 'youtube' : 'file', path, youtubeId, alt, name: $('studio-video-name').value.trim() });
       if (!added.changed) throw new Error(added.reason || 'The gallery could not be updated.');
