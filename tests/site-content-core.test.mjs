@@ -6,6 +6,8 @@ import {
   IMAGE_PRESETS,
   slugify,
   assetPathFor,
+  addGalleryPhoto,
+  GALLERY_LIMITS,
   formatBytes,
   headingPartsFromElement,
   buildHeadingNodes,
@@ -545,4 +547,30 @@ test('the schools hero takes a photo, an mp4 or a YouTube link', () => {
   const missing = setHeroMedia('<section class="subhero"></section>', { kind: 'photo', path: 'x.webp' });
   assert.equal(missing.changed, false);
   assert.match(missing.reason, /not found/);
+});
+
+test('a school gallery takes one photo at a time up to eleven', () => {
+  const tile = (n, photo) =>
+    `<div class="mosaic-tile mosaic-small"><span>ILS · 0${n}</span><b>Slot</b>${photo ? '<img class="mosaic-photo" src="assets/x.webp" alt="">' : '<small>Photo to add</small>'}</div>`;
+  const start = `<article class="school-gallery-group" id="ils"><div class="school-gallery-head"><h3>ILS</h3></div><div class="school-mosaic">${tile(1, true)}${tile(2, false)}</div></article>`;
+  const first = addGalleryPhoto(start, 'ils', { path: 'assets/photo-a.webp', alt: 'Workshop', caption: 'Hands-on workshop' });
+  assert.equal(first.changed, true);
+  assert.equal(first.count, 3);
+  assert.ok(first.html.includes('assets/photo-a.webp'));
+  assert.ok(first.html.includes('ILS · 03'));
+  assert.ok(first.html.includes('<b>Hands-on workshop</b>'));
+  assert.ok(first.html.indexOf('photo-a.webp') < first.html.indexOf('</div></article>'));
+
+  let html = start;
+  for (let n = 0; n < 9; n += 1) {
+    const step = addGalleryPhoto(html, 'ils', { path: `assets/photo-${n}.webp`, alt: 'More' });
+    assert.equal(step.changed, true);
+    html = step.html;
+  }
+  const full = addGalleryPhoto(html, 'ils', { path: 'assets/photo-full.webp', alt: 'Too many' });
+  assert.equal(full.changed, false);
+  assert.match(full.reason, /11/);
+  assert.equal(GALLERY_LIMITS.maxPhotos, 11);
+  assert.equal(addGalleryPhoto(start, 'nope', { path: 'assets/x.webp' }).changed, false);
+  assert.equal(addGalleryPhoto(start, 'ils', {}).changed, false);
 });

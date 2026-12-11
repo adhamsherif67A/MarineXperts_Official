@@ -121,3 +121,84 @@ if (journeyTrack) {
     updateJourneyProgress();
   }
 }
+
+// School galleries: swipeable by hand, and one card every four seconds on their
+// own. Any touch, wheel, focus or arrow press holds it, then it resumes.
+const schoolTracks = [...document.querySelectorAll('.school-gallery .school-mosaic')]
+  .filter(track => !track.classList.contains('behind-waves-mosaic'));
+if (schoolTracks.length) {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const STEP_MS = 4000;
+  const RESUME_MS = 9000;
+
+  const cardStep = track => {
+    const first = track.firstElementChild;
+    if (!first) return track.clientWidth;
+    const gap = parseFloat(getComputedStyle(track).columnGap || '0') || 0;
+    return first.getBoundingClientRect().width + gap;
+  };
+
+  schoolTracks.forEach(track => {
+    track.tabIndex = 0;
+    const nav = document.createElement('div');
+    nav.className = 'gallery-track-nav';
+    let timer = null;
+    let resumeTimer = null;
+    let visible = true;
+    let held = false;
+
+    const advance = () => {
+      if (held || !visible || document.hidden) return;
+      const max = track.scrollWidth - track.clientWidth - 2;
+      if (track.scrollLeft >= max) {
+        track.scrollTo({ left: 0, behavior: 'smooth' });
+        return;
+      }
+      track.scrollBy({ left: cardStep(track), behavior: 'smooth' });
+    };
+    const stop = () => {
+      if (timer) { clearInterval(timer); timer = null; }
+    };
+    const start = () => {
+      stop();
+      if (reducedMotion.matches) return;
+      timer = setInterval(advance, STEP_MS);
+    };
+    const hold = () => {
+      held = true;
+      stop();
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => { held = false; start(); }, RESUME_MS);
+    };
+
+    [[-1, 'Previous photos', '‹'], [1, 'Next photos', '›']].forEach(([direction, label, glyph]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'gallery-track-arrow';
+      button.setAttribute('aria-label', label);
+      button.textContent = glyph;
+      button.addEventListener('click', () => {
+        hold();
+        track.scrollBy({ left: direction * cardStep(track), behavior: 'smooth' });
+      });
+      nav.append(button);
+    });
+    track.parentElement.insertBefore(nav, track);
+
+    ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(type => {
+      track.addEventListener(type, hold, { passive: true });
+    });
+    track.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+      event.preventDefault();
+      hold();
+      track.scrollBy({ left: (event.key === 'ArrowRight' ? 1 : -1) * cardStep(track), behavior: 'smooth' });
+    });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(entries => {
+        visible = entries.some(entry => entry.isIntersecting);
+      }, { threshold: 0.3 }).observe(track);
+    }
+    start();
+  });
+}

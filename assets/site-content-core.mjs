@@ -490,6 +490,58 @@ export function readGalleryTiles(doc) {
   return galleries;
 }
 
+// A section gallery holds up to eleven photos: enough to scroll through, small
+// enough that a section still reads as part of a page.
+export const GALLERY_LIMITS = { maxPhotos: 11 };
+
+function mosaicRange(source, galleryId) {
+  const marker = `<article class="school-gallery-group" id="${galleryId}">`;
+  const start = source.indexOf(marker);
+  if (start === -1) return null;
+  const articleEnd = source.indexOf('</article>', start);
+  if (articleEnd === -1) return null;
+  const open = source.indexOf('<div class="school-mosaic"', start);
+  if (open === -1 || open > articleEnd) return null;
+  const openEnd = source.indexOf('>', open) + 1;
+  let depth = 1;
+  let cursor = openEnd;
+  while (depth > 0 && cursor < articleEnd) {
+    const nextOpen = source.indexOf('<div', cursor);
+    const nextClose = source.indexOf('</div>', cursor);
+    if (nextClose === -1) return null;
+    if (nextOpen !== -1 && nextOpen < nextClose) {
+      depth += 1;
+      cursor = nextOpen + 4;
+    } else {
+      depth -= 1;
+      cursor = nextClose + 6;
+    }
+  }
+  if (depth !== 0) return null;
+  return { start, openEnd, closeStart: cursor - 6, articleEnd };
+}
+
+// Adds one photo card to the end of a school gallery, up to the eleven limit.
+export function addGalleryPhoto(html, galleryId, spec = {}) {
+  const source = String(html || '');
+  const range = mosaicRange(source, galleryId);
+  if (!range) return { html: source, changed: false, reason: 'That gallery was not found in schools.html.' };
+  const block = source.slice(range.openEnd, range.closeStart);
+  const count = (block.match(/<div class="mosaic-tile/g) || []).length;
+  if (count >= GALLERY_LIMITS.maxPhotos) {
+    return { html: source, changed: false, reason: `That gallery already holds ${GALLERY_LIMITS.maxPhotos} photos, the most a section takes.` };
+  }
+  const path = String(spec.path || '').trim();
+  if (!path) return { html: source, changed: false, reason: 'Give a photo path first.' };
+  const code = String(galleryId || '').toUpperCase();
+  const label = `${code} · ${String(count + 1).padStart(2, '0')}`;
+  const alt = String(spec.alt || spec.caption || '').replace(/"/g, '&quot;');
+  const caption = String(spec.caption || spec.alt || 'Photo').replace(/</g, '&lt;');
+  const tile = `<div class="mosaic-tile mosaic-has-photo"><img class="mosaic-photo" src="${path}" alt="${alt}"><span>${label}</span><b>${caption}</b></div>`;
+  const updated = source.slice(0, range.closeStart) + tile + source.slice(range.closeStart);
+  return { html: updated, changed: true, count: count + 1 };
+}
+
 // Puts one photo into one mosaic tile of one school gallery in the raw
 // schools.html text. The tile keeps its labels; the "Photo to add" line goes.
 export function replaceMosaicTile(html, { galleryId, index }, { path, alt }) {

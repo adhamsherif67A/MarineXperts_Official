@@ -299,3 +299,14 @@ section[id]{scroll-margin-top:92px}
 .behind-waves-mosaic .gallery-media.behind-photo-media{object-fit:cover}
 .behind-waves-mosaic .behind-photo-label{position:absolute;left:14px;right:14px;bottom:12px;z-index:2;color:#f4f2ec;font:600 12px var(--display);letter-spacing:-.02em;text-shadow:0 1px 10px rgba(3,13,21,.9)}
 @media(max-width:640px){.behind-waves-mosaic .behind-photo-label{left:10px;right:10px;bottom:9px;font-size:10px}}
+
+/* School galleries: one card at a time, swipeable by hand, and it drifts on its
+   own every four seconds until someone touches it. */
+.gallery-track-nav{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
+.gallery-track-arrow{width:36px;height:36px;border-radius:50%;border:1px solid rgba(201,164,106,.45);background:rgba(201,164,106,.08);color:#e0c391;font:600 18px/1 var(--display);cursor:pointer;transition:background .2s ease,border-color .2s ease}
+.gallery-track-arrow:hover{background:rgba(201,164,106,.2);border-color:rgba(201,164,106,.85)}
+.school-gallery .school-mosaic:not(.behind-waves-mosaic){display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 8px}
+.school-gallery .school-mosaic:not(.behind-waves-mosaic)::-webkit-scrollbar{display:none}
+.school-gallery .school-mosaic:not(.behind-waves-mosaic)>.mosaic-tile{flex:0 0 clamp(250px,30vw,380px);aspect-ratio:4/3;min-height:0;grid-column:auto;grid-row:auto;scroll-snap-align:start}
+.school-gallery .school-mosaic:not(.behind-waves-mosaic):focus-visible{outline:2px solid var(--gold);outline-offset:6px}
+@media(max-width:640px){.school-gallery .school-mosaic:not(.behind-waves-mosaic)>.mosaic-tile{flex-basis:82vw}}
