@@ -400,3 +400,7 @@ textarea.studio-input-compact { min-height: 56px; }
 .studio-gallery-row button{width:30px;height:30px;border-radius:50%;border:1px solid rgba(217,226,229,.2);background:transparent;color:#cfd9dd;cursor:pointer;font-size:13px;line-height:1}
 .studio-gallery-row button:hover{border-color:rgba(201,164,106,.8);color:#e0c391}
 .studio-gallery-row button:disabled{opacity:.35;cursor:not-allowed}
+.studio-gallery-row.is-queued{border-color:rgba(201,164,106,.45);background:rgba(201,164,106,.07)}
+.studio-gallery-row.is-queued .studio-gallery-slot{color:#e0c391}
+.studio-gallery-row.is-over{border-color:rgba(214,120,110,.55);background:rgba(214,120,110,.09)}
+.studio-gallery-row.is-over .studio-gallery-slot{color:#e8a49c}

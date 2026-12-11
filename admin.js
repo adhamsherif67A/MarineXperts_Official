@@ -91,6 +91,7 @@ const state = {
   galleryTarget: '',
   galleryCard: 0,
   galleryQueue: [],
+  gallerySaving: false,
   galleryHtml: null,
   video: null
 };
@@ -642,6 +643,45 @@ function updatePathHint() {
   return path;
 }
 
+// iPhones hand the studio HEIC photos, and createImageBitmap refuses those in
+// Safari. Anything the browser can display can still be drawn through an <img>,
+// so fall back to that rather than refusing the file.
+async function loadPhotoSource(file) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        draw: (context, ...args) => context.drawImage(bitmap, ...args),
+        close: () => { if (bitmap.close) bitmap.close(); }
+      };
+    } catch (error) {
+      // Fall through to the element path: HEIC and a few phone formats only
+      // decode inside an <img>.
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('the file could not be read'));
+      element.src = url;
+    });
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('the file could not be read');
+    return {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      draw: (context, ...args) => context.drawImage(image, ...args),
+      close: () => URL.revokeObjectURL(url)
+    };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
 async function loadPhotoFile(file) {
   const status = $('studio-photo-status');
   if (!file) return;
@@ -651,8 +691,8 @@ async function loadPhotoFile(file) {
   }
   setStatus(status, 'Reading the photo…');
   try {
-    const bitmap = await createImageBitmap(file);
-    state.photo = { bitmap, file };
+    const source = await loadPhotoSource(file);
+    state.photo = { source, file };
     if (!$('studio-photo-name').value) {
       const base = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
       $('studio-photo-name').value = base;
@@ -678,10 +718,10 @@ async function renderPreview() {
     return;
   }
   const preset = currentPreset();
-  const { bitmap } = state.photo;
+  const { source } = state.photo;
   const rect = clampCropRect({
-    srcWidth: bitmap.width,
-    srcHeight: bitmap.height,
+    srcWidth: source.width,
+    srcHeight: source.height,
     ratio: preset.ratio,
     focusY: preset.focusY
   });
@@ -690,7 +730,7 @@ async function renderPreview() {
   const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.imageSmoothingQuality = 'high';
-  context.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
+  source.draw(context, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
   frame.classList.add('has-image');
   $('studio-fact-size').textContent = `${preset.width} × ${preset.height}`;
   const encoded = await canvasToBlob(canvas, preset.quality);
@@ -1015,8 +1055,38 @@ function renderGalleryManager() {
   if (state.galleryCard >= cards.length) state.galleryCard = 0;
   cardSelect.value = String(state.galleryCard);
   const card = cards[state.galleryCard];
+  const room = Math.max(0, CARD_LIMITS.maxPhotos - card.photos.length);
 
+  releaseStalePreviewUrls();
   list.replaceChildren();
+  state.galleryQueue.forEach((file, index) => {
+    const fits = index < room;
+    const row = document.createElement('div');
+    row.className = 'studio-gallery-row is-queued' + (fits ? '' : ' is-over');
+    const slot = document.createElement('span');
+    slot.className = 'studio-gallery-slot';
+    slot.textContent = 'New';
+    row.append(slot);
+    const image = document.createElement('img');
+    image.src = queuePreviewUrl(file);
+    image.alt = '';
+    row.append(image);
+    const name = document.createElement('span');
+    name.className = 'studio-gallery-name';
+    name.textContent = `${file.name} · ${formatBytes(file.size)}${fits ? '' : ' · no room on this card'}`;
+    row.append(name);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', `Remove ${file.name} from this batch`);
+    remove.addEventListener('click', () => {
+      state.galleryQueue = state.galleryQueue.filter(item => item !== file);
+      renderGalleryManager();
+    });
+    row.append(remove);
+    list.append(row);
+  });
+
   card.photos.forEach((photo, index) => {
     const row = document.createElement('div');
     row.className = 'studio-gallery-row';
@@ -1065,23 +1135,53 @@ function renderGalleryManager() {
 
   if (note) {
     const queued = state.galleryQueue.length;
-    const room = CARD_LIMITS.maxPhotos - card.photos.length;
-    note.textContent = queued
-      ? `${queued} photo${queued === 1 ? '' : 's'} ready to add to "${card.caption || card.label}". ${card.photos.length} there now, room for ${Math.max(0, room)} more.`
-      : `${collection.label} · ${card.label} "${card.caption || 'card'}" holds ${card.photos.length} of ${CARD_LIMITS.maxPhotos} photos. They change one at a time on the page and open together when someone taps the card.`;
+    const over = Math.max(0, queued - room);
+    if (over > 0) {
+      note.textContent = `${queued} photos picked, but this card has room for ${room} more. Take ${over} out of the batch, or pick another card, before saving.`;
+    } else if (queued) {
+      note.textContent = `${queued} photo${queued === 1 ? '' : 's'} ready to add to "${card.caption || card.label}". ${card.photos.length} there now, room for ${room} more. Check the previews above, then press Save gallery.`;
+    } else {
+      note.textContent = `${collection.label} · ${card.label} "${card.caption || 'card'}" holds ${card.photos.length} of ${CARD_LIMITS.maxPhotos} photos. They change one at a time on the page and open together when someone taps the card.`;
+    }
+    const saveButton = $('studio-gallery-save');
+    if (saveButton && !state.gallerySaving) saveButton.disabled = over > 0;
   }
 }
 
 async function cropPhotoForGallery(file, preset) {
-  const bitmap = await createImageBitmap(file);
-  const rect = clampCropRect({ srcWidth: bitmap.width, srcHeight: bitmap.height, ratio: preset.ratio, focusY: preset.focusY });
-  const canvas = document.createElement('canvas');
-  canvas.width = preset.width;
-  canvas.height = preset.height;
-  const context = canvas.getContext('2d');
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
-  return canvasToBlob(canvas, preset.quality);
+  const source = await loadPhotoSource(file);
+  try {
+    const rect = clampCropRect({ srcWidth: source.width, srcHeight: source.height, ratio: preset.ratio, focusY: preset.focusY });
+    const canvas = document.createElement('canvas');
+    canvas.width = preset.width;
+    canvas.height = preset.height;
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    source.draw(context, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
+    return await canvasToBlob(canvas, preset.quality);
+  } finally {
+    source.close();
+  }
+}
+
+// Thumbnails for the photos waiting to be saved, so every one of them can be
+// seen before anything is committed.
+const galleryPreviewUrls = new Map();
+function queuePreviewUrl(file) {
+  let url = galleryPreviewUrls.get(file);
+  if (!url) {
+    url = URL.createObjectURL(file);
+    galleryPreviewUrls.set(file, url);
+  }
+  return url;
+}
+function releaseStalePreviewUrls() {
+  galleryPreviewUrls.forEach((url, file) => {
+    if (!state.galleryQueue.includes(file)) {
+      URL.revokeObjectURL(url);
+      galleryPreviewUrls.delete(file);
+    }
+  });
 }
 
 async function saveGallery() {
@@ -1097,31 +1197,54 @@ async function saveGallery() {
     setStatus(status, 'Nothing to save yet: add photos, or reorder and remove the ones there.', 'error');
     return;
   }
+  const cards = readCardGalleries(galleryHtml(), collection.id);
+  const chosen = cards[state.galleryCard];
+  const room = chosen ? Math.max(0, CARD_LIMITS.maxPhotos - chosen.photos.length) : 0;
+  if (state.galleryQueue.length > room) {
+    setStatus(status, `This card has room for ${room} more photo${room === 1 ? '' : 's'} and ${state.galleryQueue.length} are waiting. Take some out of the batch first.`, 'error');
+    return;
+  }
   button.disabled = true;
+  state.gallerySaving = true;
   setStatus(status, 'Saving to GitHub…');
   try {
     const preset = IMAGE_PRESETS.wide;
     let html = galleryHtml();
     const files = [];
     const added = [];
-    for (const file of state.galleryQueue) {
-      if (!file.type.startsWith('image/')) throw new Error(`${file.name} is not an image.`);
-      const encoded = await cropPhotoForGallery(file, preset);
-      if (!encoded) throw new Error(`${file.name} could not be encoded in this browser.`);
-      const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'photo';
-      const path = assetPathFor('wide', name, state.assetPaths.concat(added), encoded.ext);
-      const result = addCardPhoto(html, collection.id, state.galleryCard, { path, alt: name });
-      if (!result.changed) throw new Error(result.reason);
-      html = result.html;
-      files.push({ path, base64: encodeBytes(await encoded.blob.arrayBuffer()) });
-      added.push(path);
+    const failed = [];
+    const batch = state.galleryQueue.slice();
+    let step = 0;
+    for (const file of batch) {
+      step += 1;
+      setStatus(status, `Preparing photo ${step} of ${batch.length}: ${file.name}…`);
+      try {
+        if (!file.type.startsWith('image/')) throw new Error('that file is not an image');
+        const encoded = await cropPhotoForGallery(file, preset);
+        if (!encoded) throw new Error('this browser could not encode it');
+        const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'photo';
+        const path = assetPathFor('wide', name, state.assetPaths.concat(added), encoded.ext);
+        const result = addCardPhoto(html, collection.id, state.galleryCard, { path, alt: name });
+        if (!result.changed) throw new Error(result.reason || 'that card is full');
+        html = result.html;
+        files.push({ path, base64: encodeBytes(await encoded.blob.arrayBuffer()) });
+        added.push(path);
+      } catch (error) {
+        failed.push(`${file.name} (${error.message})`);
+      }
+    }
+    if (!added.length) {
+      const why = failed.length ? `Nothing was added. ${failed.join(', ')}.` : 'Nothing was added.';
+      setStatus(status, why, 'error');
+      return;
     }
     files.push({ path: collection.page, base64: encodeText(html) });
     const bump = bumpServiceWorkerCache(state.swSource);
     if (bump.changed) files.push({ path: 'sw.js', base64: encodeText(bump.source) });
     const photos = added.length;
     const result = await commitFiles(files, buildCommitMessage(`${photos} photo${photos === 1 ? '' : 's'} on ${collection.label}`));
-    setStatus(status, `Saved. ${photos} photo${photos === 1 ? '' : 's'} added. `, 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
+    const skipped = failed.length ? ` ${failed.length} left out: ${failed.join(', ')}.` : '';
+    setStatus(status, `Saved. ${photos} photo${photos === 1 ? '' : 's'} added.${skipped} `, failed.length ? 'error' : 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
     state.galleryQueue = [];
     $('studio-gallery-files').value = '';
     await loadRepoState();
@@ -1129,7 +1252,9 @@ async function saveGallery() {
     if (sessionEnded(error)) return;
     setStatus(status, error instanceof ApiError ? error.message : `The gallery was not saved: ${error.message}`, 'error');
   } finally {
+    state.gallerySaving = false;
     button.disabled = false;
+    renderGalleryManager();
   }
 }
 
@@ -1438,9 +1563,31 @@ function wire() {
   });
   const galleryInput = $('studio-gallery-files');
   const queueGalleryFiles = files => {
-    state.galleryQueue = [...files];
-    setStatus($('studio-gallery-status'), '');
+    const picked = [...files];
+    const incoming = picked.filter(file => file && file.type.startsWith('image/'));
+    const rejected = picked.length - incoming.length;
+    const seen = new Set(state.galleryQueue.map(file => `${file.name}|${file.size}|${file.lastModified}`));
+    const fresh = incoming.filter(file => {
+      const key = `${file.name}|${file.size}|${file.lastModified}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    state.galleryQueue = state.galleryQueue.concat(fresh);
     renderGalleryManager();
+    const status = $('studio-gallery-status');
+    const skipped = rejected
+      ? ` ${rejected} file${rejected === 1 ? ' was' : 's were'} not an image and ${rejected === 1 ? 'was' : 'were'} left out.`
+      : '';
+    if (!state.galleryQueue.length) {
+      setStatus(status, skipped.trim(), 'error');
+      return;
+    }
+    if (!fresh.length) {
+      setStatus(status, `Those photos are already in the batch. ${state.galleryQueue.length} waiting to save.${skipped}`, skipped ? 'error' : 'good');
+      return;
+    }
+    setStatus(status, `${fresh.length} photo${fresh.length === 1 ? '' : 's'} added to the batch, ${state.galleryQueue.length} waiting to save.${skipped}`, skipped ? 'error' : 'good');
   };
   galleryInput.addEventListener('change', () => queueGalleryFiles(galleryInput.files || []));
   const galleryDrop = $('studio-gallery-drop');
