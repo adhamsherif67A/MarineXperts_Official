@@ -646,6 +646,40 @@ function updatePathHint() {
 // iPhones hand the studio HEIC photos, and createImageBitmap refuses those in
 // Safari. Anything the browser can display can still be drawn through an <img>,
 // so fall back to that rather than refusing the file.
+// iPhone photos are HEIC. Safari can draw those straight into a canvas, but
+// Chrome, Edge and Android cannot read the format at all, so a HEIC picked there
+// fails. Decode it ourselves in that case and hand back the same shape, so the
+// photo is cropped and saved as a normal webp like every other one.
+const HEIC_FILE = /\.(heic|heif)$/i;
+const IMAGE_FILE = /\.(jpe?g|png|webp|heic|heif|avif|gif)$/i;
+// A phone does not always label a file: a HEIC dragged off Windows can arrive
+// with no type at all, so fall back to the name.
+function isImageFile(file) {
+  if (!file) return false;
+  if ((file.type || '').startsWith('image/')) return true;
+  return IMAGE_FILE.test(file.name || '');
+}
+
+async function decodeHeicBitmap(file) {
+  const module = await import('./assets/libheif-bundle.mjs');
+  const createLibheif = module.default || module;
+  let libheif = createLibheif();
+  if (libheif && typeof libheif.then === 'function') libheif = await libheif;
+  const decoder = new libheif.HeifDecoder();
+  const images = decoder.decode(new Uint8Array(await file.arrayBuffer()));
+  if (!images.length) throw new Error('there was no photo inside that HEIC');
+  const image = images[0];
+  const width = image.get_width();
+  const height = image.get_height();
+  if (!width || !height) throw new Error('that HEIC has no picture in it');
+  const frame = await new Promise((resolve, reject) => {
+    image.display({ data: new Uint8ClampedArray(width * height * 4), width, height }, result => (
+      result ? resolve(result) : reject(new Error('that HEIC could not be decoded'))
+    ));
+  });
+  return createImageBitmap(new ImageData(frame.data, width, height));
+}
+
 async function loadPhotoSource(file) {
   if (typeof createImageBitmap === 'function') {
     try {
@@ -678,14 +712,21 @@ async function loadPhotoSource(file) {
     };
   } catch (error) {
     URL.revokeObjectURL(url);
-    throw error;
+    if (!HEIC_FILE.test(file.name || '') && !/hei[cf]/i.test(file.type || '')) throw error;
+    const bitmap = await decodeHeicBitmap(file);
+    return {
+      width: bitmap.width,
+      height: bitmap.height,
+      draw: (context, ...args) => context.drawImage(bitmap, ...args),
+      close: () => { if (bitmap.close) bitmap.close(); }
+    };
   }
 }
 
 async function loadPhotoFile(file) {
   const status = $('studio-photo-status');
   if (!file) return;
-  if (!file.type.startsWith('image/')) {
+  if (!isImageFile(file)) {
     setStatus(status, 'That file is not an image. JPG, PNG, HEIC or webp please.', 'error');
     return;
   }
@@ -1073,7 +1114,10 @@ function renderGalleryManager() {
     row.append(image);
     const name = document.createElement('span');
     name.className = 'studio-gallery-name';
-    name.textContent = `${file.name} · ${formatBytes(file.size)}${fits ? '' : ' · no room on this card'}`;
+    const preview = galleryPreviewUrls.get(file);
+    const reading = preview === undefined ? ' · reading the photo…' : '';
+    const unreadable = preview === '' ? ' · this one cannot be read' : '';
+    name.textContent = `${file.name} · ${formatBytes(file.size)}${reading}${unreadable}${fits ? '' : ' · no room on this card'}`;
     row.append(name);
     const remove = document.createElement('button');
     remove.type = 'button';
@@ -1167,18 +1211,52 @@ async function cropPhotoForGallery(file, preset) {
 // Thumbnails for the photos waiting to be saved, so every one of them can be
 // seen before anything is committed.
 const galleryPreviewUrls = new Map();
-function queuePreviewUrl(file) {
-  let url = galleryPreviewUrls.get(file);
-  if (!url) {
-    url = URL.createObjectURL(file);
-    galleryPreviewUrls.set(file, url);
+const galleryPreviewBusy = new Set();
+
+// A HEIC cannot be shown by any browser but Safari, so the thumbnail for one is
+// drawn from the decoded photo instead of the raw file.
+async function makeHeicThumbnail(file) {
+  const source = await loadPhotoSource(file);
+  try {
+    const width = 320;
+    const height = 240;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    const scale = Math.max(width / source.width, height / source.height);
+    const drawWidth = source.width * scale;
+    const drawHeight = source.height * scale;
+    source.draw(context, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    const encoded = await canvasToBlob(canvas, 0.8);
+    if (encoded) return URL.createObjectURL(encoded.blob);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    return png ? URL.createObjectURL(png) : '';
+  } finally {
+    source.close();
   }
+}
+
+function queuePreviewUrl(file) {
+  if (galleryPreviewUrls.has(file)) return galleryPreviewUrls.get(file);
+  if (HEIC_FILE.test(file.name || '') || /hei[cf]/i.test(file.type || '')) {
+    if (!galleryPreviewBusy.has(file)) {
+      galleryPreviewBusy.add(file);
+      makeHeicThumbnail(file)
+        .then(url => { galleryPreviewUrls.set(file, url); renderGalleryManager(); })
+        .catch(() => { galleryPreviewUrls.set(file, ''); renderGalleryManager(); });
+    }
+    return '';
+  }
+  const url = URL.createObjectURL(file);
+  galleryPreviewUrls.set(file, url);
   return url;
 }
 function releaseStalePreviewUrls() {
   galleryPreviewUrls.forEach((url, file) => {
     if (!state.galleryQueue.includes(file)) {
-      URL.revokeObjectURL(url);
+      if (url) URL.revokeObjectURL(url);
       galleryPreviewUrls.delete(file);
     }
   });
@@ -1219,7 +1297,7 @@ async function saveGallery() {
       step += 1;
       setStatus(status, `Preparing photo ${step} of ${batch.length}: ${file.name}…`);
       try {
-        if (!file.type.startsWith('image/')) throw new Error('that file is not an image');
+        if (!isImageFile(file)) throw new Error('that file is not an image');
         const encoded = await cropPhotoForGallery(file, preset);
         if (!encoded) throw new Error('this browser could not encode it');
         const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'photo';
@@ -1564,7 +1642,7 @@ function wire() {
   const galleryInput = $('studio-gallery-files');
   const queueGalleryFiles = files => {
     const picked = [...files];
-    const incoming = picked.filter(file => file && file.type.startsWith('image/'));
+    const incoming = picked.filter(file => isImageFile(file));
     const rejected = picked.length - incoming.length;
     const seen = new Set(state.galleryQueue.map(file => `${file.name}|${file.size}|${file.lastModified}`));
     const fresh = incoming.filter(file => {
