@@ -124,7 +124,7 @@ if (journeyTrack) {
 
 // Every card is its own gallery. It shows one of its photos at a time, changes
 // to the next every four seconds, and opens the whole set when a visitor taps it.
-const galleryCards = [...document.querySelectorAll('.school-mosaic .mosaic-tile')]
+const galleryCards = [...document.querySelectorAll('.mosaic-tile, .photo-card')]
   .map(tile => ({ tile, photos: [...tile.querySelectorAll('img.mosaic-photo')] }))
   .filter(card => card.photos.length);
 

@@ -494,18 +494,18 @@ export function readGalleryTiles(doc) {
 // one at a time on the page, and open together when a visitor taps the card.
 export const CARD_LIMITS = { maxPhotos: 11 };
 
-function mosaicRange(source, galleryId) {
-  const marker = `<article class="school-gallery-group" id="${galleryId}">`;
-  const start = source.indexOf(marker);
-  if (start === -1) return null;
-  const articleEnd = source.indexOf('</article>', start);
-  if (articleEnd === -1) return null;
-  const open = source.indexOf('<div class="school-mosaic"', start);
-  if (open === -1 || open > articleEnd) return null;
-  const openEnd = source.indexOf('>', open) + 1;
+// Works for any card container on the site: a school mosaic, a section row, or
+// the Behind the Waves mosaic. The container is a div with an id.
+function mosaicRange(source, containerId) {
+  const marker = `id="${containerId}"`;
+  const idAt = source.indexOf(marker);
+  if (idAt === -1) return null;
+  const tagStart = source.lastIndexOf('<div', idAt);
+  if (tagStart === -1) return null;
+  const openEnd = source.indexOf('>', idAt) + 1;
   let depth = 1;
   let cursor = openEnd;
-  while (depth > 0 && cursor < articleEnd) {
+  while (depth > 0) {
     const nextOpen = source.indexOf('<div', cursor);
     const nextClose = source.indexOf('</div>', cursor);
     if (nextClose === -1) return null;
@@ -517,8 +517,7 @@ function mosaicRange(source, galleryId) {
       cursor = nextClose + 6;
     }
   }
-  if (depth !== 0) return null;
-  return { start, openEnd, closeStart: cursor - 6, articleEnd };
+  return { start: tagStart, openEnd, closeStart: cursor - 6 };
 }
 
 function cardSpans(block) {

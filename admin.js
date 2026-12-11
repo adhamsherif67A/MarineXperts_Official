@@ -283,7 +283,7 @@ async function loadRepoState() {
     }
 
     state.working = mergeContent(state.live, state.saved);
-    state.galleryHtml = state.schoolsHtml;
+    state.galleryHtml = null;
     state.galleryQueue = [];
     renderEditor();
     renderNav();
@@ -946,7 +946,33 @@ async function saveHeader() {
 
 // ---------- card galleries ----------
 
-const galleryHtml = () => state.galleryHtml || state.schoolsHtml || '';
+// Every card container on the site, with the page it lives in. Each card inside
+// is its own gallery.
+const CARD_COLLECTIONS = [
+  { page: 'index.html', id: 'mission-cards', label: 'Home · Who we are' },
+  { page: 'index.html', id: 'journey-cards', label: 'Home · Our journey' },
+  { page: 'index.html', id: 'vehicles-cards', label: 'Home · Our ROVs' },
+  { page: 'index.html', id: 'team-cards', label: 'Home · The board' },
+  { page: 'behind-the-waves.html', id: 'behind-cards', label: 'Behind the Waves' }
+];
+
+function cardCollections() {
+  const list = [...CARD_COLLECTIONS];
+  (state.galleries || []).forEach(gallery => {
+    list.push({ page: 'schools.html', id: `${gallery.id}-cards`, label: `Schools · ${gallery.title}` });
+  });
+  return list;
+}
+
+const selectedCollection = () => cardCollections().find(item => `${item.page}#${item.id}` === state.galleryTarget) || null;
+
+const pageSource = page => (page === 'index.html' ? state.indexHtml : page === 'schools.html' ? state.schoolsHtml : state.behindHtml) || '';
+
+const galleryHtml = () => {
+  if (state.galleryHtml) return state.galleryHtml;
+  const collection = selectedCollection();
+  return collection ? pageSource(collection.page) : '';
+};
 
 function renderGalleryManager() {
   const sectionSelect = $('studio-gallery-target');
@@ -955,20 +981,27 @@ function renderGalleryManager() {
   const note = $('studio-gallery-note');
   if (!sectionSelect || !cardSelect || !list) return;
 
-  if (sectionSelect.dataset.built !== String(state.galleries.length)) {
+  const collections = cardCollections();
+  if (sectionSelect.dataset.built !== String(collections.length)) {
     sectionSelect.replaceChildren();
-    state.galleries.forEach(gallery => {
+    collections.forEach(item => {
       const option = document.createElement('option');
-      option.value = gallery.id;
-      option.textContent = gallery.title;
+      option.value = `${item.page}#${item.id}`;
+      option.textContent = item.label;
       sectionSelect.append(option);
     });
-    sectionSelect.dataset.built = String(state.galleries.length);
+    sectionSelect.dataset.built = String(collections.length);
   }
   if (!state.galleryTarget) state.galleryTarget = sectionSelect.value || '';
   sectionSelect.value = state.galleryTarget;
+  const collection = selectedCollection();
+  if (!collection) {
+    list.replaceChildren();
+    if (note) note.textContent = 'Pick a section to see its cards.';
+    return;
+  }
 
-  const cards = readCardGalleries(galleryHtml(), state.galleryTarget);
+  const cards = readCardGalleries(galleryHtml(), collection.id);
   cardSelect.replaceChildren();
   cards.forEach((card, index) => {
     const option = document.createElement('option');
@@ -1008,7 +1041,7 @@ function renderGalleryManager() {
     up.setAttribute('aria-label', 'Show this photo earlier');
     up.disabled = index === 0;
     up.addEventListener('click', () => {
-      const moved = moveCardPhoto(galleryHtml(), state.galleryTarget, state.galleryCard, index, index - 1);
+      const moved = moveCardPhoto(galleryHtml(), collection.id, state.galleryCard, index, index - 1);
       if (moved.changed) { state.galleryHtml = moved.html; renderGalleryManager(); }
     });
     const down = document.createElement('button');
@@ -1017,7 +1050,7 @@ function renderGalleryManager() {
     down.setAttribute('aria-label', 'Show this photo later');
     down.disabled = index === card.photos.length - 1;
     down.addEventListener('click', () => {
-      const moved = moveCardPhoto(galleryHtml(), state.galleryTarget, state.galleryCard, index, index + 1);
+      const moved = moveCardPhoto(galleryHtml(), collection.id, state.galleryCard, index, index + 1);
       if (moved.changed) { state.galleryHtml = moved.html; renderGalleryManager(); }
     });
     const remove = document.createElement('button');
@@ -1025,7 +1058,7 @@ function renderGalleryManager() {
     remove.textContent = '✕';
     remove.setAttribute('aria-label', 'Remove this photo');
     remove.addEventListener('click', () => {
-      const gone = removeCardPhoto(galleryHtml(), state.galleryTarget, state.galleryCard, index);
+      const gone = removeCardPhoto(galleryHtml(), collection.id, state.galleryCard, index);
       if (gone.changed) { state.galleryHtml = gone.html; renderGalleryManager(); }
     });
     row.append(up, down, remove);
@@ -1037,7 +1070,7 @@ function renderGalleryManager() {
     const room = CARD_LIMITS.maxPhotos - card.photos.length;
     note.textContent = queued
       ? `${queued} photo${queued === 1 ? '' : 's'} ready to add to "${card.caption || card.label}". ${card.photos.length} there now, room for ${Math.max(0, room)} more.`
-      : `${card.label} · ${card.caption || 'card'} holds ${card.photos.length} of ${CARD_LIMITS.maxPhotos} photos. They change one at a time on the page and open together when someone taps the card.`;
+      : `${collection.label} · ${card.label} "${card.caption || 'card'}" holds ${card.photos.length} of ${CARD_LIMITS.maxPhotos} photos. They change one at a time on the page and open together when someone taps the card.`;
   }
 }
 
@@ -1056,12 +1089,12 @@ async function cropPhotoForGallery(file, preset) {
 async function saveGallery() {
   const status = $('studio-gallery-status');
   const button = $('studio-gallery-save');
-  const target = state.galleryTarget;
-  if (!target) {
+  const collection = selectedCollection();
+  if (!collection) {
     setStatus(status, 'Pick a section first.', 'error');
     return;
   }
-  const changedHtml = galleryHtml() !== state.schoolsHtml;
+  const changedHtml = galleryHtml() !== pageSource(collection.page);
   if (!state.galleryQueue.length && !changedHtml) {
     setStatus(status, 'Nothing to save yet: add photos, or reorder and remove the ones there.', 'error');
     return;
@@ -1079,17 +1112,17 @@ async function saveGallery() {
       if (!encoded) throw new Error(`${file.name} could not be encoded in this browser.`);
       const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'photo';
       const path = assetPathFor('wide', name, state.assetPaths.concat(added), encoded.ext);
-      const result = addCardPhoto(html, target, state.galleryCard, { path, alt: name });
+      const result = addCardPhoto(html, collection.id, state.galleryCard, { path, alt: name });
       if (!result.changed) throw new Error(result.reason);
       html = result.html;
       files.push({ path, base64: encodeBytes(await encoded.blob.arrayBuffer()) });
       added.push(path);
     }
-    files.push({ path: 'schools.html', base64: encodeText(html) });
+    files.push({ path: collection.page, base64: encodeText(html) });
     const bump = bumpServiceWorkerCache(state.swSource);
     if (bump.changed) files.push({ path: 'sw.js', base64: encodeText(bump.source) });
     const photos = added.length;
-    const result = await commitFiles(files, buildCommitMessage(`${photos} photo${photos === 1 ? '' : 's'} on a ${target.toUpperCase()} card`));
+    const result = await commitFiles(files, buildCommitMessage(`${photos} photo${photos === 1 ? '' : 's'} on ${collection.label}`));
     setStatus(status, `Saved. ${photos} photo${photos === 1 ? '' : 's'} added. `, 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
     state.galleryQueue = [];
     $('studio-gallery-files').value = '';
@@ -1373,7 +1406,7 @@ function wire() {
   $('studio-gallery-target').addEventListener('change', event => {
     state.galleryTarget = event.target.value;
     state.galleryCard = 0;
-    state.galleryHtml = state.schoolsHtml;
+    state.galleryHtml = null;
     state.galleryQueue = [];
     $('studio-gallery-files').value = '';
     setStatus($('studio-gallery-status'), '');

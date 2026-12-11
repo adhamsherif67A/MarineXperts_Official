@@ -329,3 +329,10 @@ body.lightbox-open{overflow:hidden}
   .gallery-lightbox-arrow.is-next{right:8px}
   .gallery-lightbox-count{top:18px;left:16px}
 }
+/* The caption belongs at the bottom of every card, whatever the card's shape. */
+.mosaic-tile b{margin-top:auto}
+/* A row of cards inside a section: each card is its own photo gallery. */
+.section-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:26px}
+.section-cards .photo-card{aspect-ratio:4/3;min-height:0;padding:14px}
+@media(max-width:900px){.section-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.section-cards{grid-template-columns:1fr;gap:10px}.section-cards .photo-card{aspect-ratio:4/3}}
