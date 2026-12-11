@@ -31,6 +31,34 @@ const OWNER = 'adhamsherif67A';
 const REPO = 'MarineXperts_Official';
 const TOKEN_KEY = 'mx-board-studio-token';
 
+// The token lives in this tab only: it survives a reload and is gone when the
+// tab closes. Anything an older build left in localStorage is dropped on load.
+function readStoredToken() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    return sessionStorage.getItem(TOKEN_KEY) || '';
+  } catch (error) {
+    return '';
+  }
+}
+
+function storeToken(token) {
+  try {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  } catch (error) {
+    // A blocked storage API only costs the user a re-paste next reload.
+  }
+}
+
+function clearStoredToken() {
+  try {
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(TOKEN_KEY);
+  } catch (error) {
+    // Nothing to do.
+  }
+}
+
 const state = {
   token: '',
   user: null,
@@ -154,7 +182,7 @@ async function signIn(rawToken) {
   state.branch = repo.default_branch || 'main';
   state.canWrite = Boolean(repo.permissions && repo.permissions.push);
 
-  localStorage.setItem(TOKEN_KEY, token);
+  storeToken(token);
   await openStudio();
 }
 
@@ -245,7 +273,7 @@ function mergeContent(live, saved) {
 }
 
 function signOut() {
-  localStorage.removeItem(TOKEN_KEY);
+  clearStoredToken();
   state.token = '';
   state.user = null;
   state.canWrite = false;
@@ -1015,12 +1043,12 @@ function wire() {
   $('studio-photo-name').addEventListener('input', updatePathHint);
   $('studio-photo-form').addEventListener('submit', uploadPhoto);
 
-  const stored = localStorage.getItem(TOKEN_KEY);
+  const stored = readStoredToken();
   if (stored) {
     state.token = stored;
     setStatus($('studio-signin-status'), 'Restoring your session…');
     signIn(stored).catch(() => {
-      localStorage.removeItem(TOKEN_KEY);
+      clearStoredToken();
       state.token = '';
       setStatus($('studio-signin-status'), 'The saved token is no longer valid. Paste a new one.', 'error');
     });
