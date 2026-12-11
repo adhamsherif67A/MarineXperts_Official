@@ -19,7 +19,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -36,6 +36,22 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      # GitHub's Pages API sometimes cannot see the artifact it was just handed,
+      # which fails the publish on an otherwise good commit. Give it a moment,
+      # then retry once before giving up.
+      - name: Let the uploaded site settle
+        run: sleep 12
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Deploy to GitHub Pages, second attempt
+        id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: Fail the run if both deploys failed
+        if: steps.deployment.outcome == 'failure' && steps.deployment_retry.outcome == 'failure'
+        run: |
+          echo "Both deploy attempts failed; the site was not published."
+          exit 1
