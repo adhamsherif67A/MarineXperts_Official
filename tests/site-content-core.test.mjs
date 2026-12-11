@@ -15,7 +15,8 @@ import {
   clampCropRect,
   describeApiError,
   buildCommitMessage,
-  replaceCardImage
+  replaceCardImage,
+  replaceMosaicTile
 } from '../site-content-core.mjs';
 
 // A tiny stand-in for the bits of the DOM these functions touch.
@@ -185,4 +186,37 @@ test('every editable section names a root and a heading selector', () => {
     assert.match(section.root, /^[.#]/);
     assert.ok(section.heading);
   });
+});
+
+test('replaceMosaicTile puts a photo in one school gallery slot', () => {
+  const html = [
+    '<article class="school-gallery-group" id="ils"><div class="school-gallery-head"><h3>International Liberty Schools <em>ILS</em></h3></div><div class="school-mosaic">',
+    '<div class="mosaic-tile mosaic-feature"><span>ILS · 01</span><b>Students meet the ROV</b><small>Photo to add</small></div>',
+    '<div class="mosaic-tile mosaic-small"><span>ILS · 02</span><b>Inside the build</b><small>Photo to add</small></div>',
+    '</div></article>',
+    '<article class="school-gallery-group" id="fls"><div class="school-mosaic">',
+    '<div class="mosaic-tile"><span>FLS · 01</span><b>Students meet the ROV</b><small>Photo to add</small></div>',
+    '</div></article>'
+  ].join('');
+
+  const first = replaceMosaicTile(html, { galleryId: 'ils', index: 0 }, { path: 'assets/photo-ils.webp', alt: 'Workshop at ILS' });
+  assert.equal(first.changed, true);
+  assert.match(first.html, /<div class="mosaic-tile mosaic-has-photo mosaic-feature"><img class="mosaic-photo" src="assets\/photo-ils\.webp" alt="Workshop at ILS"><span>ILS · 01<\/span><b>Students meet the ROV<\/b><\/div>/);
+  assert.ok(!first.html.includes('Photo to add</small>') || first.html.includes('ILS · 02</span><b>Inside the build</b><small>Photo to add</small>'), 'only the chosen slot loses its placeholder line');
+
+  const second = replaceMosaicTile(html, { galleryId: 'ils', index: 1 }, { path: 'assets/photo-2.webp', alt: 'Build' });
+  assert.equal(second.changed, true);
+  assert.match(second.html, /ILS · 02<\/span><b>Inside the build<\/b><\/div>/, 'the second slot is the one changed');
+
+  const fls = replaceMosaicTile(html, { galleryId: 'fls', index: 0 }, { path: 'assets/photo-3.webp', alt: 'FLS' });
+  assert.equal(fls.changed, true);
+  assert.ok(fls.html.includes('assets/photo-ils') === false, 'other galleries untouched');
+
+  const missingGallery = replaceMosaicTile(html, { galleryId: 'zas', index: 0 }, { path: 'x.webp', alt: 'x' });
+  assert.equal(missingGallery.changed, false);
+  assert.match(missingGallery.reason, /not found/);
+
+  const missingSlot = replaceMosaicTile(html, { galleryId: 'ils', index: 7 }, { path: 'x.webp', alt: 'x' });
+  assert.equal(missingSlot.changed, false);
+  assert.match(missingSlot.reason, /does not exist/);
 });

@@ -180,7 +180,11 @@ section[id]{scroll-margin-top:92px}
 .mosaic-cool{background:linear-gradient(145deg,#2c6674,#163c50 57%,#0a2336)}
 .mosaic-warm{background:linear-gradient(145deg,#645644,#253b49 57%,#0b2133)}
 .mosaic-light{background:linear-gradient(145deg,#4d6970,#203e4b 58%,#0a2133)}
-@media(max-width:640px){.school-mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:150px;gap:8px}.mosaic-feature{grid-column:span 2;grid-row:span 1}.mosaic-wide{grid-column:span 2}.mosaic-small{grid-column:span 1}.mosaic-tile{padding:12px;border-radius:8px}.mosaic-tile b{font-size:10px}.mosaic-tile>span{left:12px;top:12px}}
+@media(max-width:640px){.school-mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:150px;gap:8px}.mosaic-feature{grid-column:span 2;grid-row:span 1}.mosaic-wide{grid-column:span 2}.mosaic-small{grid-column:span 1}.mosaic-tile img.mosaic-photo{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.mosaic-tile>span{text-shadow:0 1px 8px rgba(3,13,21,.8)}
+.mosaic-tile.mosaic-has-photo:before{opacity:.28}
+.mosaic-tile.mosaic-has-photo:after{inset:40% 0 0;background:linear-gradient(180deg,transparent,rgba(3,13,21,.78))}
+.mosaic-tile{padding:12px;border-radius:8px}.mosaic-tile b{font-size:10px}.mosaic-tile>span{left:12px;top:12px}}
 
 /* Board portraits and achievements */
 .board-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}

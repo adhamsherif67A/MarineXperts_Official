@@ -416,6 +416,59 @@ export function replaceCardImage(html, memberName, { path, alt }) {
   return { html: source, changed: false, reason: 'That member was not found in index.html.' };
 }
 
+// ---------- school galleries ----------
+
+export function readGalleryTiles(doc) {
+  const galleries = [];
+  doc.querySelectorAll('.school-gallery-group').forEach(group => {
+    const id = group.getAttribute('id') || '';
+    const title = group.querySelector('h3')?.textContent?.replace(/\s+/g, ' ').trim() || id;
+    const tiles = Array.from(group.querySelectorAll('.mosaic-tile')).map((tile, index) => ({
+      index,
+      label: tile.querySelector('span')?.textContent?.trim() || `Tile ${index + 1}`,
+      caption: tile.querySelector('b')?.textContent?.trim() || '',
+      hasPhoto: Boolean(tile.querySelector('img'))
+    }));
+    if (id && tiles.length) galleries.push({ id, title, tiles });
+  });
+  return galleries;
+}
+
+// Puts one photo into one mosaic tile of one school gallery in the raw
+// schools.html text. The tile keeps its labels; the "Photo to add" line goes.
+export function replaceMosaicTile(html, { galleryId, index }, { path, alt }) {
+  const source = String(html || '');
+  const marker = `<article class="school-gallery-group" id="${galleryId}">`;
+  const start = source.indexOf(marker);
+  if (start === -1) return { html: source, changed: false, reason: 'That gallery was not found in schools.html.' };
+  const end = source.indexOf('</article>', start);
+  if (end === -1) return { html: source, changed: false, reason: 'That gallery block is malformed.' };
+  const article = source.slice(start, end);
+  const tileStarts = [];
+  let cursor = 0;
+  while (true) {
+    const found = article.indexOf('<div class="mosaic-tile', cursor);
+    if (found === -1) break;
+    tileStarts.push(found);
+    cursor = found + 1;
+  }
+  const position = Number(index);
+  if (!Number.isInteger(position) || position < 0 || position >= tileStarts.length) {
+    return { html: source, changed: false, reason: 'That photo slot does not exist.' };
+  }
+  const tileStart = tileStarts[position];
+  const openEnd = article.indexOf('>', tileStart) + 1;
+  const closeEnd = article.indexOf('</div>', openEnd);
+  if (closeEnd === -1) return { html: source, changed: false, reason: 'That photo slot is malformed.' };
+  const inner = article.slice(openEnd, closeEnd);
+  const cleaned = inner.replace(/<small>Photo to add<\/small>/i, '');
+  const safeAlt = String(alt || '').replace(/"/g, '&quot;');
+  const image = `<img class="mosaic-photo" src="${path}" alt="${safeAlt}">`;
+  const openingTag = article.slice(tileStart, openEnd).replace('class="mosaic-tile', 'class="mosaic-tile mosaic-has-photo');
+  const updatedArticle = article.slice(0, tileStart) + openingTag + image + cleaned + article.slice(closeEnd);
+  return { html: source.slice(0, start) + updatedArticle + source.slice(end), changed: true };
+}
+
 export function parseRepoUrl(url) {
   const match = String(url || '').match(/^https:\/\/github\.com\/([^/]+)\/([^/#?]+)/i);
   if (!match) return null;

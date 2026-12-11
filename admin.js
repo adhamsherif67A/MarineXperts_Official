@@ -12,7 +12,9 @@ import {
   describeApiError,
   buildCommitMessage,
   readBoardMembers,
-  replaceCardImage
+  replaceCardImage,
+  readGalleryTiles,
+  replaceMosaicTile
 } from './site-content-core.mjs';
 
 const OWNER = 'adhamsherif67A';
@@ -30,6 +32,8 @@ const state = {
   working: null,
   assetPaths: [],
   members: [],
+  galleries: [],
+  schoolsHtml: '',
   photo: null
 };
 
@@ -145,16 +149,19 @@ async function loadRepoState() {
   const status = $('studio-content-status');
   setStatus(status, 'Loading the live page…');
   try {
-    const [pageResponse, assetResponse, contentResponse] = await Promise.all([
+    const [pageResponse, schoolsResponse, assetResponse, contentResponse] = await Promise.all([
       fetch(`index.html?_=${Date.now()}`, { cache: 'no-store' }),
+      fetch(`schools.html?_=${Date.now()}`, { cache: 'no-store' }),
       api(`/repos/${OWNER}/${REPO}/contents/assets?ref=${state.branch}`),
       api(`/repos/${OWNER}/${REPO}/contents/${CONTENT_PATH}?ref=${state.branch}`)
     ]);
 
     state.indexHtml = await pageResponse.text();
+    state.schoolsHtml = await schoolsResponse.text();
     const doc = new DOMParser().parseFromString(state.indexHtml, 'text/html');
     state.live = readContent(doc);
     state.members = readBoardMembers(doc);
+    state.galleries = readGalleryTiles(new DOMParser().parseFromString(state.schoolsHtml, 'text/html'));
 
     if (assetResponse.ok) {
       const listing = await assetResponse.json();
@@ -414,11 +421,49 @@ function renderPhotoForm() {
   keep.value = '';
   keep.textContent = 'Just save the file to assets/';
   placeSelect.append(keep);
-  state.members.forEach(member => {
-    const option = document.createElement('option');
-    option.value = member.name;
-    option.textContent = `Board photo for ${member.name}${member.role ? ` (${member.role})` : ''}`;
-    placeSelect.append(option);
+
+  if (state.members.length) {
+    const boardGroup = document.createElement('optgroup');
+    boardGroup.label = 'Board photos on the home page';
+    state.members.forEach(member => {
+      const option = document.createElement('option');
+      option.value = `board:${member.name}`;
+      option.textContent = `${member.name}${member.role ? ` · ${member.role}` : ''}`;
+      boardGroup.append(option);
+    });
+    placeSelect.append(boardGroup);
+  }
+
+  state.galleries.forEach(gallery => {
+    const group = document.createElement('optgroup');
+    group.label = `School gallery · ${gallery.title}`;
+    gallery.tiles.forEach(tile => {
+      const option = document.createElement('option');
+      option.value = `gallery:${gallery.id}:${tile.index}`;
+      option.dataset.caption = tile.caption;
+      option.textContent = `${tile.label}${tile.caption ? ` · ${tile.caption}` : ''}${tile.hasPhoto ? ' (replace)' : ''}`;
+      group.append(option);
+    });
+    placeSelect.append(group);
+  });
+
+  placeSelect.addEventListener('change', () => {
+    const value = placeSelect.value;
+    const presetSelect = $('studio-photo-preset');
+    if (value.startsWith('gallery:')) {
+      presetSelect.value = 'wide';
+      updatePresetNote();
+      const option = placeSelect.selectedOptions[0];
+      if (option && option.dataset.caption && !$('studio-photo-alt').value.trim()) {
+        $('studio-photo-alt').value = option.dataset.caption;
+      }
+    } else if (value.startsWith('board:')) {
+      presetSelect.value = 'board';
+      updatePresetNote();
+      const name = value.slice('board:'.length);
+      if (!$('studio-photo-alt').value.trim()) $('studio-photo-alt').value = name;
+    }
+    renderPreview();
   });
 
   updatePresetNote();
@@ -521,7 +566,7 @@ async function uploadPhoto(event) {
   const path = updatePathHint();
   const alt = $('studio-photo-alt').value.trim() || $('studio-photo-name').value.trim();
   const caption = $('studio-photo-caption').value.trim();
-  const member = $('studio-photo-place').value;
+  const target = $('studio-photo-place').value;
 
   button.disabled = true;
   setStatus(status, 'Saving to GitHub…');
@@ -533,12 +578,20 @@ async function uploadPhoto(event) {
     const files = [{ path, base64: encodeBytes(buffer) }];
     const messages = [`Add ${path.split('/').pop()} to the site`];
 
-    if (member) {
+    if (target.startsWith('board:')) {
+      const member = target.slice('board:'.length);
       const swap = replaceCardImage(state.indexHtml, member, { path, alt });
       if (!swap.changed) throw new Error(swap.reason || 'That board card could not be updated.');
       state.indexHtml = swap.html;
       files.push({ path: 'index.html', base64: encodeText(swap.html) });
       messages.push(`use it for ${member}`);
+    } else if (target.startsWith('gallery:')) {
+      const [, galleryId, tileIndex] = target.split(':');
+      const swap = replaceMosaicTile(state.schoolsHtml, { galleryId, index: Number(tileIndex) }, { path, alt });
+      if (!swap.changed) throw new Error(swap.reason || 'That gallery slot could not be updated.');
+      state.schoolsHtml = swap.html;
+      files.push({ path: 'schools.html', base64: encodeText(swap.html) });
+      messages.push(`add it to the ${galleryId.toUpperCase()} gallery`);
     }
 
     if (alt || caption) {
