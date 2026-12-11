@@ -79,5 +79,10 @@
     "sponsors",
     "closing"
   ],
-  "media": {}
+  "media": {
+    "assets/photo-img-7910.webp": {
+      "alt": "Hands-on workshop",
+      "caption": "electrical session on hands workshop"
+    }
+  }
 }
