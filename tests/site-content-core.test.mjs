@@ -6,11 +6,11 @@ import {
   IMAGE_PRESETS,
   slugify,
   assetPathFor,
-  addGalleryPhoto,
-  readGalleryPhotos,
-  removeGalleryPhoto,
-  moveGalleryPhoto,
-  GALLERY_LIMITS,
+  readCardGalleries,
+  addCardPhoto,
+  removeCardPhoto,
+  moveCardPhoto,
+  CARD_LIMITS,
   formatBytes,
   headingPartsFromElement,
   buildHeadingNodes,
@@ -552,53 +552,48 @@ test('the schools hero takes a photo, an mp4 or a YouTube link', () => {
   assert.match(missing.reason, /not found/);
 });
 
-test('a school gallery takes one photo at a time up to eleven', () => {
-  const tile = (n, photo) =>
-    `<div class="mosaic-tile mosaic-small"><span>ILS · 0${n}</span><b>Slot</b>${photo ? '<img class="mosaic-photo" src="assets/x.webp" alt="">' : '<small>Photo to add</small>'}</div>`;
-  const start = `<article class="school-gallery-group" id="ils"><div class="school-gallery-head"><h3>ILS</h3></div><div class="school-mosaic">${tile(1, true)}${tile(2, false)}</div></article>`;
-  const first = addGalleryPhoto(start, 'ils', { path: 'assets/photo-a.webp', alt: 'Workshop', caption: 'Hands-on workshop' });
-  assert.equal(first.changed, true);
-  assert.equal(first.count, 3);
-  assert.ok(first.html.includes('assets/photo-a.webp'));
-  assert.ok(first.html.includes('ILS · 03'));
-  assert.ok(first.html.includes('<b>Hands-on workshop</b>'));
-  assert.ok(first.html.indexOf('photo-a.webp') < first.html.indexOf('</div></article>'));
+test('a card holds its own photos, up to eleven', () => {
+  const card = (n, photos) =>
+    `<div class="mosaic-tile mosaic-small"><span>ILS · 0${n}</span><b>Card ${n}</b>${photos.map(p => `<img class="mosaic-photo" src="assets/p${p}.webp" alt="a${p}">`).join('')}<small>Photo to add</small></div>`;
+  const start = `<article class="school-gallery-group" id="ils"><div class="school-gallery-head"><h3>ILS</h3></div><div class="school-mosaic">${card(1, [])}${card(2, [2])}</div></article>`;
+
+  const cards = readCardGalleries(start, 'ils');
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].photos.length, 0);
+  assert.equal(cards[1].photos[0].path, 'assets/p2.webp');
+  assert.equal(cards[1].caption, 'Card 2');
+
+  const added = addCardPhoto(start, 'ils', 0, { path: 'assets/new.webp', alt: 'Workshop' });
+  assert.equal(added.changed, true);
+  assert.equal(added.count, 1);
+  const after = readCardGalleries(added.html, 'ils');
+  assert.equal(after[0].photos.length, 1);
+  const firstCard = added.html.slice(added.html.indexOf('ILS · 01'), added.html.indexOf('ILS · 02'));
+  assert.ok(!firstCard.includes('<small>Photo to add</small>'));
+  assert.ok(added.html.includes('mosaic-tile mosaic-has-photo'));
 
   let html = start;
-  for (let n = 0; n < 9; n += 1) {
-    const step = addGalleryPhoto(html, 'ils', { path: `assets/photo-${n}.webp`, alt: 'More' });
+  for (let n = 0; n < 10; n += 1) {
+    const step = addCardPhoto(html, 'ils', 1, { path: `assets/more-${n}.webp`, alt: 'More' });
     assert.equal(step.changed, true);
     html = step.html;
   }
-  const full = addGalleryPhoto(html, 'ils', { path: 'assets/photo-full.webp', alt: 'Too many' });
+  const full = addCardPhoto(html, 'ils', 1, { path: 'assets/too-many.webp', alt: 'No' });
   assert.equal(full.changed, false);
   assert.match(full.reason, /11/);
-  assert.equal(GALLERY_LIMITS.maxPhotos, 11);
-  assert.equal(addGalleryPhoto(start, 'nope', { path: 'assets/x.webp' }).changed, false);
-  assert.equal(addGalleryPhoto(start, 'ils', {}).changed, false);
-});
+  assert.equal(CARD_LIMITS.maxPhotos, 11);
 
-test('a section gallery can be read, reordered and emptied', () => {
-  const tile = (n, photo) =>
-    `<div class="mosaic-tile mosaic-small"><span>ILS · 0${n}</span><b>Slot ${n}</b>${photo ? `<img class="mosaic-photo" src="assets/p${n}.webp" alt="a${n}">` : '<small>Photo to add</small>'}</div>`;
-  const start = `<article class="school-gallery-group" id="ils"><div class="school-gallery-head"><h3>ILS</h3></div><div class="school-mosaic">${tile(1, true)}${tile(2, false)}${tile(3, true)}</div></article>`;
-
-  const photos = readGalleryPhotos(start, 'ils');
-  assert.equal(photos.length, 3);
-  assert.equal(photos[0].path, 'assets/p1.webp');
-  assert.equal(photos[1].hasPhoto, false);
-  assert.equal(photos[2].caption, 'Slot 3');
-
-  const moved = moveGalleryPhoto(start, 'ils', 2, 0);
+  const reordered = moveCardPhoto(start, 'ils', 1, 0, 0);
+  assert.equal(reordered.changed, false);
+  const withTwo = addCardPhoto(addCardPhoto(start, 'ils', 1, { path: 'assets/second.webp', alt: 'Two' }).html, 'ils', 1, { path: 'assets/third.webp', alt: 'Three' }).html;
+  assert.deepEqual(readCardGalleries(withTwo, 'ils')[1].photos.map(p => p.path), ['assets/p2.webp', 'assets/second.webp', 'assets/third.webp']);
+  const moved = moveCardPhoto(withTwo, 'ils', 1, 2, 0);
   assert.equal(moved.changed, true);
-  const afterMove = readGalleryPhotos(moved.html, 'ils');
-  assert.deepEqual(afterMove.map(p => p.path), ['assets/p3.webp', 'assets/p1.webp', '']);
-  assert.ok(moved.html.indexOf('p3.webp') < moved.html.indexOf('p1.webp'));
+  assert.deepEqual(readCardGalleries(moved.html, 'ils')[1].photos.map(p => p.path), ['assets/third.webp', 'assets/p2.webp', 'assets/second.webp']);
 
-  const removed = removeGalleryPhoto(start, 'ils', 1);
+  const removed = removeCardPhoto(withTwo, 'ils', 1, 0);
   assert.equal(removed.changed, true);
-  assert.equal(readGalleryPhotos(removed.html, 'ils').length, 2);
-  assert.equal(removeGalleryPhoto(start, 'ils', 9).changed, false);
-  assert.equal(moveGalleryPhoto(start, 'ils', 0, 9).changed, false);
-  assert.equal(readGalleryPhotos(start, 'nope').length, 0);
+  assert.equal(readCardGalleries(removed.html, 'ils')[1].photos.length, 2);
+  assert.equal(removeCardPhoto(withTwo, 'ils', 1, 9).changed, false);
+  assert.equal(readCardGalleries(start, 'nope').length, 0);
 });

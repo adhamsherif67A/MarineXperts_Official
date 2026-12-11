@@ -122,215 +122,146 @@ if (journeyTrack) {
   }
 }
 
-// School galleries: swipeable by hand, and one card every four seconds on their
-// own. Any touch, wheel, focus or arrow press holds it, then it resumes.
-// A section gallery shows the photos that exist. Empty slots are for the studio,
-// not for visitors, so they are dropped here and a section with nothing in it
-// says so in one line.
-document.querySelectorAll('.school-gallery-group').forEach(group => {
-  const track = group.querySelector('.school-mosaic');
-  if (!track || track.classList.contains('behind-waves-mosaic')) return;
-  const tiles = [...track.children];
-  tiles.forEach(tile => {
-    if (!tile.querySelector('img.mosaic-photo')) tile.classList.add('is-empty');
-  });
-  const empty = group.querySelector('.gallery-empty');
-  const filled = tiles.some(tile => tile.querySelector('img.mosaic-photo'));
-  if (empty) empty.hidden = filled;
-  if (!filled) group.classList.add('is-empty');
-});
+// Every card is its own gallery. It shows one of its photos at a time, changes
+// to the next every four seconds, and opens the whole set when a visitor taps it.
+const galleryCards = [...document.querySelectorAll('.school-mosaic .mosaic-tile')]
+  .map(tile => ({ tile, photos: [...tile.querySelectorAll('img.mosaic-photo')] }))
+  .filter(card => card.photos.length);
 
-const schoolTracks = [...document.querySelectorAll('.school-gallery .school-mosaic')]
-  .filter(track => !track.classList.contains('behind-waves-mosaic'));
-if (schoolTracks.length) {
+if (galleryCards.length) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const STEP_MS = 4000;
-  const RESUME_MS = 9000;
 
-  const cardStep = track => {
-    const first = track.firstElementChild;
-    if (!first) return track.clientWidth;
-    const gap = parseFloat(getComputedStyle(track).columnGap || '0') || 0;
-    return first.getBoundingClientRect().width + gap;
+  galleryCards.forEach(({ tile, photos }) => {
+    photos.forEach((photo, index) => {
+      photo.classList.toggle('is-current', index === 0);
+    });
+    tile.dataset.photoCount = String(photos.length);
+    if (photos.length > 1) tile.classList.add('has-slides');
+    tile.tabIndex = 0;
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('aria-label', `${(tile.querySelector('b')?.textContent || 'Photo').trim()}, ${photos.length} photo${photos.length === 1 ? '' : 's'}`);
+  });
+
+  // One clock for the page: each card moves on its own beat, staggered a little
+  // so the row does not flash in unison.
+  let cardIndex = 0;
+  let held = false;
+  let resumeTimer = null;
+  const advanceAll = () => {
+    if (held || document.hidden || document.body.classList.contains('lightbox-open')) return;
+    if (reducedMotion.matches) return;
+    galleryCards.forEach(({ tile, photos }) => {
+      if (photos.length < 2) return;
+      if (!tile.dataset.visible || tile.dataset.visible === 'false') return;
+      const current = photos.findIndex(photo => photo.classList.contains('is-current'));
+      const next = (current + 1) % photos.length;
+      photos[current]?.classList.remove('is-current');
+      photos[next]?.classList.add('is-current');
+    });
+    cardIndex += 1;
   };
-
-  schoolTracks.forEach(track => {
-    track.tabIndex = 0;
-    const nav = document.createElement('div');
-    nav.className = 'gallery-track-nav';
-    let timer = null;
-    let resumeTimer = null;
-    let visible = true;
-    let held = false;
-
-    const advance = () => {
-      if (held || !visible || document.hidden) return;
-      if (document.body.classList.contains('lightbox-open')) return;
-      const max = track.scrollWidth - track.clientWidth - 2;
-      if (track.scrollLeft >= max) {
-        track.scrollTo({ left: 0, behavior: 'smooth' });
-        return;
-      }
-      track.scrollBy({ left: cardStep(track), behavior: 'smooth' });
-    };
-    const stop = () => {
-      if (timer) { clearInterval(timer); timer = null; }
-    };
-    const start = () => {
-      stop();
-      if (reducedMotion.matches) return;
-      timer = setInterval(advance, STEP_MS);
-    };
-    const hold = () => {
-      held = true;
-      stop();
-      if (resumeTimer) clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(() => { held = false; start(); }, RESUME_MS);
-    };
-
-    [[-1, 'Previous photos', '‹'], [1, 'Next photos', '›']].forEach(([direction, label, glyph]) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'gallery-track-arrow';
-      button.setAttribute('aria-label', label);
-      button.textContent = glyph;
-      button.addEventListener('click', () => {
-        hold();
-        track.scrollBy({ left: direction * cardStep(track), behavior: 'smooth' });
-      });
-      nav.append(button);
-    });
-    track.parentElement.insertBefore(nav, track);
-    // Arrows only when there is something to scroll to.
-    const syncNav = () => { nav.hidden = track.scrollWidth - track.clientWidth < 8; };
-    syncNav();
-    track.querySelectorAll('img').forEach(image => image.addEventListener('load', syncNav));
-    window.addEventListener('resize', syncNav);
-
-    ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(type => {
-      track.addEventListener(type, hold, { passive: true });
-    });
-    track.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-      event.preventDefault();
-      hold();
-      track.scrollBy({ left: (event.key === 'ArrowRight' ? 1 : -1) * cardStep(track), behavior: 'smooth' });
+  const hold = () => {
+    held = true;
+    if (resumeTimer) clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => { held = false; }, 9000);
+  };
+  galleryCards.forEach(({ tile }) => {
+    ['pointerdown', 'touchstart', 'mouseenter', 'focusin'].forEach(type => {
+      tile.addEventListener(type, hold, { passive: true });
     });
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(entries => {
-        visible = entries.some(entry => entry.isIntersecting);
-      }, { threshold: 0.3 }).observe(track);
+        entries.forEach(entry => { tile.dataset.visible = entry.isIntersecting ? 'true' : 'false'; });
+      }, { threshold: 0.35 }).observe(tile);
     }
-    start();
   });
-}
+  setInterval(advanceAll, STEP_MS);
 
-// A card opens the whole set: swipe inside it, arrows, Escape to close. The
-// four-second advance stops while it is open.
-const lightbox = document.createElement('div');
-lightbox.className = 'gallery-lightbox';
-lightbox.hidden = true;
-lightbox.innerHTML = '<div class="gallery-lightbox-inner" role="dialog" aria-modal="true" aria-label="Gallery photos">'
-  + '<button class="gallery-lightbox-close" type="button" aria-label="Close the gallery">✕</button>'
-  + '<div class="gallery-lightbox-strip"></div>'
-  + '<p class="gallery-lightbox-count" aria-live="polite"></p>'
-  + '<button class="gallery-lightbox-arrow is-prev" type="button" aria-label="Previous photo">‹</button>'
-  + '<button class="gallery-lightbox-arrow is-next" type="button" aria-label="Next photo">›</button>'
-  + '</div>';
-document.body.append(lightbox);
-const lightboxStrip = lightbox.querySelector('.gallery-lightbox-strip');
-const lightboxCount = lightbox.querySelector('.gallery-lightbox-count');
-let lightboxOpener = null;
-
-const lightboxCards = () => [...lightboxStrip.children];
-
-const updateLightboxCount = () => {
-  const cards = lightboxCards();
-  if (!cards.length) return;
-  const width = cards[0].getBoundingClientRect().width || 1;
-  const index = Math.round(lightboxStrip.scrollLeft / width);
-  lightboxCount.textContent = `${Math.min(cards.length, index + 1)} / ${cards.length}`;
-};
-
-const moveLightbox = direction => {
-  const cards = lightboxCards();
-  if (!cards.length) return;
-  const width = cards[0].getBoundingClientRect().width || lightboxStrip.clientWidth;
-  lightboxStrip.scrollBy({ left: direction * width, behavior: 'smooth' });
-};
-
-const closeLightbox = () => {
+  // The full set, full screen.
+  const lightbox = document.createElement('div');
+  lightbox.className = 'gallery-lightbox';
   lightbox.hidden = true;
-  document.body.classList.remove('lightbox-open');
-  lightboxStrip.replaceChildren();
-  if (lightboxOpener) lightboxOpener.focus();
-};
+  lightbox.innerHTML = '<div class="gallery-lightbox-inner" role="dialog" aria-modal="true" aria-label="Photos on this card">'
+    + '<button class="gallery-lightbox-close" type="button" aria-label="Close the photos">✕</button>'
+    + '<p class="gallery-lightbox-count" aria-live="polite"></p>'
+    + '<div class="gallery-lightbox-strip"></div>'
+    + '<button class="gallery-lightbox-arrow is-prev" type="button" aria-label="Previous photo">‹</button>'
+    + '<button class="gallery-lightbox-arrow is-next" type="button" aria-label="Next photo">›</button>'
+    + '</div>';
+  document.body.append(lightbox);
+  const strip = lightbox.querySelector('.gallery-lightbox-strip');
+  const counter = lightbox.querySelector('.gallery-lightbox-count');
+  let opener = null;
 
-const openLightbox = (track, startIndex) => {
-  const cards = [...track.children].filter(tile => tile.querySelector('img.mosaic-photo'));
-  if (!cards.length) return;
-  lightboxStrip.replaceChildren();
-  cards.forEach(tile => {
-    const source = tile.querySelector('img.mosaic-photo');
-    const caption = tile.querySelector('b')?.textContent?.trim() || '';
-    const figure = document.createElement('figure');
-    figure.className = 'gallery-lightbox-card';
-    const image = document.createElement('img');
-    image.src = source.getAttribute('src');
-    image.alt = source.getAttribute('alt') || caption;
-    figure.append(image);
-    if (caption) {
-      const text = document.createElement('figcaption');
-      text.textContent = caption;
-      figure.append(text);
-    }
-    lightboxStrip.append(figure);
-  });
-  lightbox.hidden = false;
-  document.body.classList.add('lightbox-open');
-  lightboxOpener = track;
-  const start = cards.findIndex(tile => [...track.children].indexOf(tile) === startIndex);
-  requestAnimationFrame(() => {
-    const target = lightboxCards()[Math.max(0, start)];
-    if (target) lightboxStrip.scrollLeft = target.offsetLeft - lightboxStrip.offsetLeft;
-    updateLightboxCount();
-    lightbox.querySelector('.gallery-lightbox-close').focus();
-  });
-};
-
-lightbox.addEventListener('click', event => {
-  if (event.target === lightbox) closeLightbox();
-});
-lightbox.querySelector('.gallery-lightbox-close').addEventListener('click', closeLightbox);
-lightbox.querySelector('.is-prev').addEventListener('click', () => moveLightbox(-1));
-lightbox.querySelector('.is-next').addEventListener('click', () => moveLightbox(1));
-lightboxStrip.addEventListener('scroll', updateLightboxCount, { passive: true });
-document.addEventListener('keydown', event => {
-  if (lightbox.hidden) return;
-  if (event.key === 'Escape') { closeLightbox(); return; }
-  if (event.key === 'ArrowRight') { event.preventDefault(); moveLightbox(1); }
-  if (event.key === 'ArrowLeft') { event.preventDefault(); moveLightbox(-1); }
-});
-
-schoolTracks.forEach(track => {
-  const openFromCard = card => {
-    if (!card || !card.querySelector('img.mosaic-photo')) return;
-    openLightbox(track, [...track.children].indexOf(card));
+  const cardsInLightbox = () => [...strip.children];
+  const updateCounter = () => {
+    const cards = cardsInLightbox();
+    if (!cards.length) return;
+    const width = cards[0].getBoundingClientRect().width || 1;
+    const index = Math.min(cards.length, Math.round(strip.scrollLeft / width) + 1);
+    counter.textContent = `${index} / ${cards.length}`;
   };
-  let downAt = null;
-  track.addEventListener('pointerdown', event => { downAt = { x: event.clientX, y: event.clientY }; }, { passive: true });
-  track.addEventListener('click', event => {
-    if (downAt && Math.abs(event.clientX - downAt.x) + Math.abs(event.clientY - downAt.y) > 12) return;
-    openFromCard(event.target.closest('.mosaic-tile'));
-  });
-  track.querySelectorAll('.mosaic-tile').forEach(tile => {
-    if (!tile.querySelector('img.mosaic-photo')) return;
-    tile.tabIndex = 0;
-    tile.setAttribute('role', 'button');
+  const stepLightbox = direction => {
+    const cards = cardsInLightbox();
+    if (!cards.length) return;
+    const width = cards[0].getBoundingClientRect().width || strip.clientWidth;
+    strip.scrollBy({ left: direction * width, behavior: 'smooth' });
+  };
+  const closeLightbox = () => {
+    lightbox.hidden = true;
+    document.body.classList.remove('lightbox-open');
+    strip.replaceChildren();
+    if (opener) opener.focus();
+  };
+  const openLightbox = tile => {
+    const photos = [...tile.querySelectorAll('img.mosaic-photo')];
+    if (!photos.length) return;
+    const caption = tile.querySelector('b')?.textContent?.trim() || '';
+    strip.replaceChildren();
+    photos.forEach((photo, index) => {
+      const figure = document.createElement('figure');
+      figure.className = 'gallery-lightbox-card';
+      const image = document.createElement('img');
+      image.src = photo.getAttribute('src');
+      image.alt = photo.getAttribute('alt') || caption;
+      figure.append(image);
+      const text = document.createElement('figcaption');
+      text.textContent = `${caption}${photos.length > 1 ? ` · ${index + 1}` : ''}`;
+      figure.append(text);
+      strip.append(figure);
+    });
+    lightbox.hidden = false;
+    document.body.classList.add('lightbox-open');
+    opener = tile;
+    strip.scrollLeft = 0;
+    updateCounter();
+    lightbox.querySelector('.gallery-lightbox-close').focus();
+  };
+
+  galleryCards.forEach(({ tile }) => {
+    let downAt = null;
+    tile.addEventListener('pointerdown', event => { downAt = { x: event.clientX, y: event.clientY }; }, { passive: true });
+    tile.addEventListener('click', event => {
+      if (downAt && Math.abs(event.clientX - downAt.x) + Math.abs(event.clientY - downAt.y) > 12) return;
+      openLightbox(tile);
+    });
     tile.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       event.preventDefault();
-      openFromCard(tile);
+      openLightbox(tile);
     });
   });
-});
+
+  lightbox.querySelector('.gallery-lightbox-close').addEventListener('click', closeLightbox);
+  lightbox.querySelector('.is-prev').addEventListener('click', () => stepLightbox(-1));
+  lightbox.querySelector('.is-next').addEventListener('click', () => stepLightbox(1));
+  lightbox.addEventListener('click', event => { if (event.target === lightbox) closeLightbox(); });
+  strip.addEventListener('scroll', updateCounter, { passive: true });
+  document.addEventListener('keydown', event => {
+    if (lightbox.hidden) return;
+    if (event.key === 'Escape') { closeLightbox(); return; }
+    if (event.key === 'ArrowRight') { event.preventDefault(); stepLightbox(1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); stepLightbox(-1); }
+  });
+}

@@ -299,26 +299,15 @@ section[id]{scroll-margin-top:92px}
 .behind-waves-mosaic .gallery-media.behind-photo-media{object-fit:cover}
 .behind-waves-mosaic .behind-photo-label{position:absolute;left:14px;right:14px;bottom:12px;z-index:2;color:#f4f2ec;font:600 12px var(--display);letter-spacing:-.02em;text-shadow:0 1px 10px rgba(3,13,21,.9)}
 @media(max-width:640px){.behind-waves-mosaic .behind-photo-label{left:10px;right:10px;bottom:9px;font-size:10px}}
-
-/* School galleries: one card at a time, swipeable by hand, and it drifts on its
-   own every four seconds until someone touches it. */
-.gallery-track-nav{display:flex;gap:8px;justify-content:flex-end;margin:0 0 10px}
-.gallery-track-arrow{width:36px;height:36px;border-radius:50%;border:1px solid rgba(201,164,106,.45);background:rgba(201,164,106,.08);color:#e0c391;font:600 18px/1 var(--display);cursor:pointer;transition:background .2s ease,border-color .2s ease}
-.gallery-track-arrow:hover{background:rgba(201,164,106,.2);border-color:rgba(201,164,106,.85)}
-.school-gallery .school-mosaic:not(.behind-waves-mosaic){display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 8px}
-.school-gallery .school-mosaic:not(.behind-waves-mosaic)::-webkit-scrollbar{display:none}
-.school-gallery .school-mosaic:not(.behind-waves-mosaic)>.mosaic-tile{flex:0 0 clamp(250px,30vw,380px);aspect-ratio:4/3;min-height:0;grid-column:auto;grid-row:auto;scroll-snap-align:start}
-.school-gallery .school-mosaic:not(.behind-waves-mosaic):focus-visible{outline:2px solid var(--gold);outline-offset:6px}
-@media(max-width:640px){.school-gallery .school-mosaic:not(.behind-waves-mosaic)>.mosaic-tile{flex-basis:82vw}}
-/* Empty slots belong to the studio, not the public page. */
-.school-gallery .school-mosaic>.mosaic-tile.is-empty{display:none}
-.gallery-empty{margin:14px 0 0;color:var(--muted,#758894);font:400 13px/1.6 var(--display,'Manrope',sans-serif)}
-.gallery-empty[hidden]{display:none}
-/* Full set: a card opens the whole gallery, swipe or arrows inside it. */
+/* A card is a gallery: its photos sit on top of each other and fade between. */
+.mosaic-tile img.mosaic-photo{opacity:0;transition:opacity .8s ease}
+.mosaic-tile img.mosaic-photo.is-current{opacity:1}
+.mosaic-tile.has-slides{cursor:pointer}
+.mosaic-tile:focus-visible{outline:2px solid var(--gold,#c9a46a);outline-offset:4px}
 body.lightbox-open{overflow:hidden}
 .gallery-lightbox{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(4,14,22,.94);backdrop-filter:blur(6px);padding:4vh 4vw}
 .gallery-lightbox[hidden]{display:none}
-.gallery-lightbox-inner{position:relative;width:min(1100px,100%);height:min(88vh,900px);display:flex;align-items:center}
+.gallery-lightbox-inner{position:relative;width:min(1100px,100%);height:min(86vh,900px);display:flex;align-items:center}
 .gallery-lightbox-strip{display:flex;gap:18px;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;align-items:center}
 .gallery-lightbox-strip::-webkit-scrollbar{display:none}
 .gallery-lightbox-card{flex:0 0 100%;scroll-snap-align:center;margin:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%}
@@ -334,9 +323,9 @@ body.lightbox-open{overflow:hidden}
 @media(max-width:640px){
   .gallery-lightbox{padding:0}
   .gallery-lightbox-inner{height:100%;width:100%}
-  .gallery-lightbox-card img{max-height:calc(100% - 70px);border-radius:0}
+  .gallery-lightbox-card img{max-height:calc(100% - 80px);border-radius:0}
   .gallery-lightbox-close{top:10px;right:10px}
   .gallery-lightbox-arrow.is-prev{left:8px}
   .gallery-lightbox-arrow.is-next{right:8px}
-  .gallery-lightbox-count{top:16px;left:16px}
+  .gallery-lightbox-count{top:18px;left:16px}
 }
