@@ -33,6 +33,9 @@ import {
   countBehindPhotoCards,
   countBehindCards,
   BEHIND_LIMITS,
+  replaceCommunityTile,
+  setHeroMedia,
+  COMMUNITY_TILES,
   bumpServiceWorkerCache
 } from '../assets/site-content-core.mjs';
 
@@ -471,4 +474,68 @@ test('a photo card and a video card can both be added in turn', () => {
   assert.equal(countBehindPhotoCards(withVideo.html), 1);
   assert.equal(countVideoCards(withVideo.html), 2);
   assert.ok(withVideo.html.indexOf('video-two') > withVideo.html.indexOf('moment-one'), 'new cards append after the existing ones');
+});
+
+test('a photo fills one tile of the home page teaser', () => {
+  const html = [
+    '<div class="school-preview-mosaic" aria-hidden="true">',
+    '<div class="school-preview-tile preview-feature" data-community="field-notes"><span>FIELD NOTES / SCHOOL VISITS</span><b>Photo gallery</b><small>Images coming soon</small></div>',
+    '<div class="school-preview-tile preview-top" data-community="ils"><span>ILS</span></div>',
+    '<div class="preview-shade"></div>',
+    '</div>'
+  ].join('');
+
+  const field = replaceCommunityTile(html, 'field-notes', { path: 'assets/photo-notes.webp', alt: 'Field notes' });
+  assert.equal(field.changed, true);
+  assert.match(field.html, /class="school-preview-tile preview-feature has-photo" data-community="field-notes"><img class="preview-photo" src="assets\/photo-notes\.webp" alt="Field notes" loading="lazy">/);
+  assert.doesNotMatch(field.html, /Images coming soon/);
+
+  const school = replaceCommunityTile(html, 'ils', { path: 'assets/photo-ils.webp', alt: 'ILS visit' });
+  assert.equal(school.changed, true);
+  assert.match(school.html, /preview-top has-photo" data-community="ils"><img class="preview-photo"/);
+
+  const again = replaceCommunityTile(school.html, 'ils', { path: 'assets/photo-ils-2.webp', alt: 'Second' });
+  assert.equal((again.html.match(/preview-photo/g) || []).length, 1, 'replacing a tile leaves one photo');
+  assert.match(again.html, /assets\/photo-ils-2\.webp/);
+  assert.match(again.html, /has-photo/);
+
+  const unknown = replaceCommunityTile(html, 'nope', { path: 'x.webp' });
+  assert.equal(unknown.changed, false);
+  assert.match(unknown.reason, /not found/);
+
+  const noPath = replaceCommunityTile(html, 'ils', {});
+  assert.equal(noPath.changed, false);
+});
+
+test('the teaser tiles are the four the page shows', () => {
+  assert.deepEqual(COMMUNITY_TILES.map(tile => tile.key), ['field-notes', 'ils', 'fls', 'zas']);
+  assert.equal(COMMUNITY_TILES[0].gallery, null, 'field notes takes its own photo');
+  assert.deepEqual(COMMUNITY_TILES.slice(1).map(tile => tile.gallery), ['ils', 'fls', 'zas']);
+});
+
+test('the schools hero takes a photo, an mp4 or a YouTube link', () => {
+  const html = '<section class="subhero"><h1>The next wave</h1><p>Copy.</p><div class="school-orbit" data-hero-orbit></div></section>';
+
+  const photo = setHeroMedia(html, { kind: 'photo', path: 'assets/photo-hero.webp', alt: 'Students at a school' });
+  assert.equal(photo.changed, true);
+  assert.match(photo.html, /<div class="school-orbit has-media" data-hero-orbit><div class="orbit-media"><img class="orbit-photo" src="assets\/photo-hero\.webp" alt="Students at a school" loading="lazy"><\/div><\/div>/);
+
+  const video = setHeroMedia(html, { kind: 'file', path: 'assets/hero-clip.mp4', alt: 'Workshop clip' });
+  assert.match(video.html, /<video class="orbit-video" autoplay muted loop playsinline preload="metadata" aria-label="Workshop clip"><source src="assets\/hero-clip\.mp4" type="video\/mp4">/);
+
+  const link = setHeroMedia(html, { kind: 'youtube', youtubeId: 'dQw4w9WgXcQ', alt: 'Team video' });
+  assert.match(link.html, /<iframe class="orbit-frame" src="https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/);
+
+  const again = setHeroMedia(photo.html, { kind: 'photo', path: 'assets/photo-hero-2.webp' });
+  assert.equal((again.html.match(/has-media/g) || []).length, 1, 'the class is not repeated');
+  assert.equal((again.html.match(/orbit-media/g) || []).length, 1, 'one media block at a time');
+  assert.match(again.html, /photo-hero-2/);
+
+  const nothing = setHeroMedia(html, {});
+  assert.equal(nothing.changed, false);
+  assert.match(nothing.reason, /photo, an mp4 or a YouTube link/);
+
+  const missing = setHeroMedia('<section class="subhero"></section>', { kind: 'photo', path: 'x.webp' });
+  assert.equal(missing.changed, false);
+  assert.match(missing.reason, /not found/);
 });

@@ -165,6 +165,9 @@ section[id]{scroll-margin-top:92px}
 .school-preview-footer>div strong{font:600 11px var(--display);letter-spacing:.09em;color:#e5e7df}
 .preview-open{font-size:10px;color:#cbd4d1;white-space:nowrap}
 .preview-open b{font-size:14px;font-weight:400;color:var(--gold2);margin-left:6px}
+.school-preview-tile img.preview-photo{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}
+.school-preview-tile.has-photo:before{opacity:.22}
+.school-preview-tile.has-photo span{color:rgba(247,244,236,.85);text-shadow:0 1px 10px rgba(3,13,21,.9)}
 @media(max-width:640px){.school-preview-mosaic{height:270px;gap:6px}.school-preview-tile{padding:10px}.preview-feature b{font-size:16px}.preview-feature small{left:10px;bottom:31px}.school-preview-tile span{left:10px;top:10px;font-size:7px}.school-preview-footer{align-items:flex-start;flex-direction:column}.preview-open{margin-top:2px}}
 .school-mosaic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(130px,14vw);gap:10px}
 .mosaic-tile{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:16px;border-radius:10px;background:linear-gradient(145deg,#264b5d,#102b3d 62%,#0a1d2c);isolation:isolate}
@@ -259,6 +262,13 @@ section[id]{scroll-margin-top:92px}
 @media(max-width:640px){.sponsor-grid{grid-template-columns:1fr;gap:10px;margin-top:22px}.sponsor-card,.sponsor-card:last-child{grid-column:auto;min-height:118px;padding:12px;flex-direction:row;gap:14px}.sponsor-card:nth-child(odd):last-child{grid-column:auto}.sponsor-logo{width:42%;height:92px;flex:0 0 42%;padding:4px}.sponsor-logo img{max-width:100%;max-height:76px}.sponsor-aast .sponsor-logo img{max-width:90%;max-height:76px}.sponsor-card figcaption{flex:1;min-height:0;justify-items:start;text-align:left}.sponsors .section-head{display:block;margin-bottom:0}.sponsors .section-head>p{margin:14px 0 0}.connect{grid-template-columns:1fr;gap:26px}.social-links{gap:8px}.social-link{flex:1 1 auto;justify-content:center;padding:10px 9px}}
 .stat-band strong{font-size:20px}
 @media(max-width:640px){.stat-band strong{font-size:16px}}
+/* The photo or video inside the schools hero circle. The ring stays outside it,
+   so the orbit reads the same as before. */
+.school-orbit .orbit-media{position:absolute;inset:9%;border-radius:50%;overflow:hidden;background:#0a2032}
+.orbit-media img,.orbit-media video,.orbit-media iframe{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;border:0}
+.school-orbit.has-media{border-color:rgba(201,164,106,.5)}
+.school-orbit.has-media:after{background:rgba(7,25,42,.62);padding:4px 9px;border-radius:20px;color:rgba(240,235,222,.9)}
+@media(max-width:640px){.subhero .school-orbit.has-media{position:relative;width:min(78%,320px);height:auto;aspect-ratio:1;right:auto;top:auto;margin:26px auto 0;opacity:1;box-shadow:0 0 0 12px rgba(201,164,106,.05),0 0 0 30px rgba(201,164,106,.03)}}
 .behind-waves-preview-mosaic{display:block;width:100%;max-width:440px;height:auto;aspect-ratio:3/4;margin-inline:auto}
 .behind-waves-preview-mosaic .preview-feature{width:100%;height:100%;grid-column:auto;grid-row:auto}
 .behind-waves-preview-mosaic .preview-feature:before{display:none}

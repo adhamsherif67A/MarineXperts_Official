@@ -786,3 +786,101 @@ export function bumpServiceWorkerCache(swSource) {
   const next = `marinexperts-site-v${Number(match[1]) + 1}`;
   return { source: source.replace(match[0], next), changed: true, cacheName: next };
 }
+
+// ---------- home page gallery teaser ----------
+
+// The four tiles under "Inspiring the next wave": the three school tiles fill
+// themselves from the first photo in that school's gallery, the field notes
+// tile takes its own image.
+export const COMMUNITY_TILES = [
+  { key: 'field-notes', label: 'Field notes tile', gallery: null },
+  { key: 'ils', label: 'ILS tile', gallery: 'ils' },
+  { key: 'fls', label: 'FLS tile', gallery: 'fls' },
+  { key: 'zas', label: 'ZAS tile', gallery: 'zas' }
+];
+
+export function readCommunityTiles(doc) {
+  return COMMUNITY_TILES.map(tile => {
+    const element = doc.querySelector(`[data-community="${tile.key}"]`);
+    return {
+      key: tile.key,
+      label: tile.label,
+      gallery: tile.gallery,
+      exists: Boolean(element),
+      hasPhoto: Boolean(element && element.querySelector('img.preview-photo'))
+    };
+  });
+}
+
+// The first photo in a school gallery is what the home page teaser shows.
+export function leadPhotoFromGallery(doc, galleryId) {
+  const group = doc.querySelector(`#${galleryId}`);
+  if (!group) return null;
+  const image = group.querySelector('.mosaic-tile img.mosaic-photo');
+  if (!image) return null;
+  return { path: image.getAttribute('src') || '', alt: image.getAttribute('alt') || '' };
+}
+
+// Puts one photo into one teaser tile of the raw index.html text.
+export function replaceCommunityTile(html, key, { path, alt }) {
+  const source = String(html || '');
+  if (!path) return { html: source, changed: false, reason: 'Give a photo path first.' };
+  const marker = `data-community="${key}"`;
+  const at = source.indexOf(marker);
+  if (at === -1) return { html: source, changed: false, reason: 'That teaser tile was not found in index.html.' };
+  const tagStart = source.lastIndexOf('<div', at);
+  const openEnd = source.indexOf('>', at) + 1;
+  const closeStart = source.indexOf('</div>', openEnd);
+  if (tagStart === -1 || openEnd <= 0 || closeStart === -1) {
+    return { html: source, changed: false, reason: 'That teaser tile is malformed.' };
+  }
+  const openTag = source.slice(tagStart, openEnd);
+  const inner = source.slice(openEnd, closeStart);
+  const withoutOldPhoto = inner.replace(/<img class="preview-photo"[^>]*>/g, '');
+  const cleaned = withoutOldPhoto.replace(/<small>\s*Images coming soon\s*<\/small>/i, '');
+  const safeAlt = String(alt || '').replace(/"/g, '&quot;');
+  const image = `<img class="preview-photo" src="${escapeAttribute(path)}" alt="${safeAlt}" loading="lazy">`;
+  const newOpen = /has-photo/.test(openTag)
+    ? openTag
+    : openTag.replace(/class="([^"]*)"/, (match, classes) => `class="${classes} has-photo"`);
+  const updated = newOpen + image + cleaned;
+  return { html: source.slice(0, tagStart) + updated + source.slice(closeStart), changed: true };
+}
+
+// ---------- schools page hero ----------
+
+function heroMediaMarkup(spec = {}) {
+  const label = escapeAttribute(spec.alt || 'MarineXperts');
+  if (spec.kind === 'youtube') {
+    if (!spec.youtubeId) return null;
+    return `<div class="orbit-media"><iframe class="orbit-frame" src="${escapeAttribute(youtubeEmbedUrl(spec.youtubeId))}" title="${label}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+  }
+  if (spec.kind === 'file') {
+    if (!spec.path) return null;
+    return `<div class="orbit-media"><video class="orbit-video" autoplay muted loop playsinline preload="metadata" aria-label="${label}"><source src="${escapeAttribute(spec.path)}" type="video/mp4"></video></div>`;
+  }
+  if (!spec.path) return null;
+  return `<div class="orbit-media"><img class="orbit-photo" src="${escapeAttribute(spec.path)}" alt="${label}" loading="lazy"></div>`;
+}
+
+// The photo or video that sits inside the circle beside the schools heading.
+// The circle itself stays, so the orbit still reads as it does.
+export function setHeroMedia(html, spec = {}) {
+  const source = String(html || '');
+  const marker = 'data-hero-orbit';
+  const at = source.indexOf(marker);
+  if (at === -1) return { html: source, changed: false, reason: 'The schools page hero circle was not found in schools.html.' };
+  const tagStart = source.lastIndexOf('<div', at);
+  const openEnd = source.indexOf('>', at) + 1;
+  const closeStart = source.indexOf('</div>', openEnd);
+  if (tagStart === -1 || openEnd <= 0 || closeStart === -1) {
+    return { html: source, changed: false, reason: 'The schools page hero circle is malformed.' };
+  }
+  const markup = heroMediaMarkup(spec);
+  if (!markup) return { html: source, changed: false, reason: 'Give a photo, an mp4 or a YouTube link first.' };
+  const openTag = source.slice(tagStart, openEnd);
+  const newOpen = /has-media/.test(openTag)
+    ? openTag
+    : openTag.replace(/class="([^"]*)"/, (match, classes) => `class="${classes} has-media"`);
+  return { html: source.slice(0, tagStart) + newOpen + markup + source.slice(closeStart), changed: true };
+}
