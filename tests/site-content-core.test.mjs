@@ -7,6 +7,9 @@ import {
   slugify,
   assetPathFor,
   addGalleryPhoto,
+  readGalleryPhotos,
+  removeGalleryPhoto,
+  moveGalleryPhoto,
   GALLERY_LIMITS,
   formatBytes,
   headingPartsFromElement,
@@ -573,4 +576,29 @@ test('a school gallery takes one photo at a time up to eleven', () => {
   assert.equal(GALLERY_LIMITS.maxPhotos, 11);
   assert.equal(addGalleryPhoto(start, 'nope', { path: 'assets/x.webp' }).changed, false);
   assert.equal(addGalleryPhoto(start, 'ils', {}).changed, false);
+});
+
+test('a section gallery can be read, reordered and emptied', () => {
+  const tile = (n, photo) =>
+    `<div class="mosaic-tile mosaic-small"><span>ILS · 0${n}</span><b>Slot ${n}</b>${photo ? `<img class="mosaic-photo" src="assets/p${n}.webp" alt="a${n}">` : '<small>Photo to add</small>'}</div>`;
+  const start = `<article class="school-gallery-group" id="ils"><div class="school-gallery-head"><h3>ILS</h3></div><div class="school-mosaic">${tile(1, true)}${tile(2, false)}${tile(3, true)}</div></article>`;
+
+  const photos = readGalleryPhotos(start, 'ils');
+  assert.equal(photos.length, 3);
+  assert.equal(photos[0].path, 'assets/p1.webp');
+  assert.equal(photos[1].hasPhoto, false);
+  assert.equal(photos[2].caption, 'Slot 3');
+
+  const moved = moveGalleryPhoto(start, 'ils', 2, 0);
+  assert.equal(moved.changed, true);
+  const afterMove = readGalleryPhotos(moved.html, 'ils');
+  assert.deepEqual(afterMove.map(p => p.path), ['assets/p3.webp', 'assets/p1.webp', '']);
+  assert.ok(moved.html.indexOf('p3.webp') < moved.html.indexOf('p1.webp'));
+
+  const removed = removeGalleryPhoto(start, 'ils', 1);
+  assert.equal(removed.changed, true);
+  assert.equal(readGalleryPhotos(removed.html, 'ils').length, 2);
+  assert.equal(removeGalleryPhoto(start, 'ils', 9).changed, false);
+  assert.equal(moveGalleryPhoto(start, 'ils', 0, 9).changed, false);
+  assert.equal(readGalleryPhotos(start, 'nope').length, 0);
 });

@@ -310,3 +310,7 @@ section[id]{scroll-margin-top:92px}
 .school-gallery .school-mosaic:not(.behind-waves-mosaic)>.mosaic-tile{flex:0 0 clamp(250px,30vw,380px);aspect-ratio:4/3;min-height:0;grid-column:auto;grid-row:auto;scroll-snap-align:start}
 .school-gallery .school-mosaic:not(.behind-waves-mosaic):focus-visible{outline:2px solid var(--gold);outline-offset:6px}
 @media(max-width:640px){.school-gallery .school-mosaic:not(.behind-waves-mosaic)>.mosaic-tile{flex-basis:82vw}}
+/* Empty slots belong to the studio, not the public page. */
+.school-gallery .school-mosaic>.mosaic-tile.is-empty{display:none}
+.gallery-empty{margin:14px 0 0;color:var(--muted,#758894);font:400 13px/1.6 var(--display,'Manrope',sans-serif)}
+.gallery-empty[hidden]{display:none}

@@ -124,6 +124,22 @@ if (journeyTrack) {
 
 // School galleries: swipeable by hand, and one card every four seconds on their
 // own. Any touch, wheel, focus or arrow press holds it, then it resumes.
+// A section gallery shows the photos that exist. Empty slots are for the studio,
+// not for visitors, so they are dropped here and a section with nothing in it
+// says so in one line.
+document.querySelectorAll('.school-gallery-group').forEach(group => {
+  const track = group.querySelector('.school-mosaic');
+  if (!track || track.classList.contains('behind-waves-mosaic')) return;
+  const tiles = [...track.children];
+  tiles.forEach(tile => {
+    if (!tile.querySelector('img.mosaic-photo')) tile.classList.add('is-empty');
+  });
+  const empty = group.querySelector('.gallery-empty');
+  const filled = tiles.some(tile => tile.querySelector('img.mosaic-photo'));
+  if (empty) empty.hidden = filled;
+  if (!filled) group.classList.add('is-empty');
+});
+
 const schoolTracks = [...document.querySelectorAll('.school-gallery .school-mosaic')]
   .filter(track => !track.classList.contains('behind-waves-mosaic'));
 if (schoolTracks.length) {
@@ -184,6 +200,11 @@ if (schoolTracks.length) {
       nav.append(button);
     });
     track.parentElement.insertBefore(nav, track);
+    // Arrows only when there is something to scroll to.
+    const syncNav = () => { nav.hidden = track.scrollWidth - track.clientWidth < 8; };
+    syncNav();
+    track.querySelectorAll('img').forEach(image => image.addEventListener('load', syncNav));
+    window.addEventListener('resize', syncNav);
 
     ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach(type => {
       track.addEventListener(type, hold, { passive: true });

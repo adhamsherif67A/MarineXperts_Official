@@ -542,6 +542,82 @@ export function addGalleryPhoto(html, galleryId, spec = {}) {
   return { html: updated, changed: true, count: count + 1 };
 }
 
+// The photo cards inside one section gallery, in the order they appear.
+export function readGalleryPhotos(html, galleryId) {
+  const source = String(html || '');
+  const range = mosaicRange(source, galleryId);
+  if (!range) return [];
+  const block = source.slice(range.openEnd, range.closeStart);
+  return tileSpans(block).map((span, index) => {
+    const tile = block.slice(span.start, span.end);
+    const image = tile.match(/<img[^>]*src="([^"]*)"[^>]*>/i);
+    return {
+      index,
+      path: image ? image[1] : '',
+      alt: (tile.match(/<img[^>]*alt="([^"]*)"/i) || [])[1] || '',
+      label: (tile.match(/<span[^>]*>([^<]*)<\/span>/i) || [])[1] || '',
+      caption: (tile.match(/<b[^>]*>([^<]*)<\/b>/i) || [])[1] || '',
+      hasPhoto: Boolean(image)
+    };
+  });
+}
+
+function tileSpans(block) {
+  const spans = [];
+  let cursor = 0;
+  while (true) {
+    const start = block.indexOf('<div class="mosaic-tile', cursor);
+    if (start === -1) break;
+    const close = block.indexOf('</div>', start);
+    if (close === -1) break;
+    const end = close + '</div>'.length;
+    spans.push({ start, end });
+    cursor = end;
+  }
+  return spans;
+}
+
+// Takes one card out of a section gallery.
+export function removeGalleryPhoto(html, galleryId, index) {
+  const source = String(html || '');
+  const range = mosaicRange(source, galleryId);
+  if (!range) return { html: source, changed: false, reason: 'That gallery was not found in schools.html.' };
+  const block = source.slice(range.openEnd, range.closeStart);
+  const spans = tileSpans(block);
+  const position = Number(index);
+  if (!Number.isInteger(position) || position < 0 || position >= spans.length) {
+    return { html: source, changed: false, reason: 'That photo is not in the gallery any more.' };
+  }
+  const span = spans[position];
+  const updated = block.slice(0, span.start) + block.slice(span.end);
+  return {
+    html: source.slice(0, range.openEnd) + updated + source.slice(range.closeStart),
+    changed: true,
+    count: spans.length - 1
+  };
+}
+
+// Moves one card earlier or later in a section gallery.
+export function moveGalleryPhoto(html, galleryId, from, to) {
+  const source = String(html || '');
+  const range = mosaicRange(source, galleryId);
+  if (!range) return { html: source, changed: false, reason: 'That gallery was not found in schools.html.' };
+  const block = source.slice(range.openEnd, range.closeStart);
+  const spans = tileSpans(block);
+  const start = Number(from);
+  const target = Number(to);
+  if (!Number.isInteger(start) || !Number.isInteger(target) || start < 0 || target < 0 || start >= spans.length || target >= spans.length) {
+    return { html: source, changed: false, reason: 'That photo is not in the gallery any more.' };
+  }
+  if (start === target) return { html: source, changed: false, reason: 'It is already there.' };
+  const tiles = spans.map(span => block.slice(span.start, span.end));
+  const [moved] = tiles.splice(start, 1);
+  tiles.splice(target, 0, moved);
+  const open = source.slice(range.openEnd, range.openEnd);
+  const rebuilt = source.slice(0, range.openEnd) + tiles.join('') + source.slice(range.closeStart);
+  return { html: rebuilt, changed: true, count: tiles.length };
+}
+
 // Puts one photo into one mosaic tile of one school gallery in the raw
 // schools.html text. The tile keeps its labels; the "Photo to add" line goes.
 export function replaceMosaicTile(html, { galleryId, index }, { path, alt }) {

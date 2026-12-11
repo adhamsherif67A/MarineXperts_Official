@@ -12,6 +12,11 @@ import {
   describeApiError,
   buildCommitMessage,
   readBoardMembers,
+  addGalleryPhoto,
+  readGalleryPhotos,
+  removeGalleryPhoto,
+  moveGalleryPhoto,
+  GALLERY_LIMITS,
   replaceCardImage,
   readGalleryTiles,
   replaceMosaicTile,
@@ -83,6 +88,9 @@ const state = {
   photo: null,
   photoBlob: null,
   photoExt: 'webp',
+  galleryTarget: '',
+  galleryQueue: [],
+  galleryHtml: null,
   video: null
 };
 
@@ -274,9 +282,12 @@ async function loadRepoState() {
     }
 
     state.working = mergeContent(state.live, state.saved);
+    state.galleryHtml = state.schoolsHtml;
+    state.galleryQueue = [];
     renderEditor();
     renderNav();
     renderPhotoForm();
+    renderGalleryManager();
     updateVideoUi();
     setStatus(status, '');
   } catch (error) {
@@ -932,6 +943,151 @@ async function saveHeader() {
   }
 }
 
+// ---------- section galleries ----------
+
+const galleryHtml = () => state.galleryHtml || state.schoolsHtml || '';
+
+function renderGalleryManager() {
+  const target = $('studio-gallery-target');
+  const list = $('studio-gallery-list');
+  const note = $('studio-gallery-note');
+  if (!target || !list) return;
+
+  if (!target.options.length || target.dataset.built !== String(state.galleries.length)) {
+    target.replaceChildren();
+    state.galleries.forEach(gallery => {
+      const option = document.createElement('option');
+      option.value = gallery.id;
+      option.textContent = gallery.title;
+      target.append(option);
+    });
+    target.dataset.built = String(state.galleries.length);
+    if (state.galleryTarget) target.value = state.galleryTarget;
+  }
+  if (!state.galleryTarget && target.value) state.galleryTarget = target.value;
+  if (target.value !== state.galleryTarget) target.value = state.galleryTarget;
+
+  const photos = readGalleryPhotos(galleryHtml(), state.galleryTarget);
+  const filled = photos.filter(photo => photo.hasPhoto).length;
+  const queued = state.galleryQueue.length;
+  list.replaceChildren();
+  photos.forEach((photo, index) => {
+    const row = document.createElement('div');
+    row.className = 'studio-gallery-row';
+    const slot = document.createElement('span');
+    slot.className = 'studio-gallery-slot';
+    slot.textContent = photo.label || `Photo ${index + 1}`;
+    row.append(slot);
+    if (photo.path) {
+      const image = document.createElement('img');
+      image.src = photo.path;
+      image.alt = '';
+      row.append(image);
+    }
+    const name = document.createElement('span');
+    name.className = 'studio-gallery-name';
+    name.textContent = photo.hasPhoto ? `${photo.caption || 'Photo'} · ${photo.path.split('/').pop()}` : 'Empty slot, kept for the studio';
+    row.append(name);
+
+    const up = document.createElement('button');
+    up.type = 'button';
+    up.textContent = '↑';
+    up.setAttribute('aria-label', 'Move earlier');
+    up.disabled = index === 0;
+    up.addEventListener('click', () => {
+      const moved = moveGalleryPhoto(galleryHtml(), state.galleryTarget, index, index - 1);
+      if (moved.changed) { state.galleryHtml = moved.html; renderGalleryManager(); }
+    });
+    const down = document.createElement('button');
+    down.type = 'button';
+    down.textContent = '↓';
+    down.setAttribute('aria-label', 'Move later');
+    down.disabled = index === photos.length - 1;
+    down.addEventListener('click', () => {
+      const moved = moveGalleryPhoto(galleryHtml(), state.galleryTarget, index, index + 1);
+      if (moved.changed) { state.galleryHtml = moved.html; renderGalleryManager(); }
+    });
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '✕';
+    remove.setAttribute('aria-label', 'Remove from the gallery');
+    remove.disabled = !photo.hasPhoto && photos.length <= 1;
+    remove.addEventListener('click', () => {
+      const gone = removeGalleryPhoto(galleryHtml(), state.galleryTarget, index);
+      if (gone.changed) { state.galleryHtml = gone.html; renderGalleryManager(); }
+    });
+    row.append(up, down, remove);
+    list.append(row);
+  });
+
+  if (note) {
+    const room = GALLERY_LIMITS.maxPhotos - photos.length;
+    note.textContent = queued
+      ? `${queued} photo${queued === 1 ? '' : 's'} ready to add. ${filled} in the section now, room for ${room} more.`
+      : `${filled} photo${filled === 1 ? '' : 's'} in this section, room for ${Math.max(0, room)} more, up to ${GALLERY_LIMITS.maxPhotos}.`;
+  }
+}
+
+async function cropPhotoForGallery(file, preset) {
+  const bitmap = await createImageBitmap(file);
+  const rect = clampCropRect({ srcWidth: bitmap.width, srcHeight: bitmap.height, ratio: preset.ratio, focusY: preset.focusY });
+  const canvas = document.createElement('canvas');
+  canvas.width = preset.width;
+  canvas.height = preset.height;
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
+  return canvasToBlob(canvas, preset.quality);
+}
+
+async function saveGallery() {
+  const status = $('studio-gallery-status');
+  const button = $('studio-gallery-save');
+  const target = state.galleryTarget;
+  if (!target) {
+    setStatus(status, 'Pick a section first.', 'error');
+    return;
+  }
+  const changedHtml = galleryHtml() !== state.schoolsHtml;
+  if (!state.galleryQueue.length && !changedHtml) {
+    setStatus(status, 'Nothing to save yet: add photos, or reorder and remove the ones there.', 'error');
+    return;
+  }
+  button.disabled = true;
+  setStatus(status, 'Saving to GitHub…');
+  try {
+    const preset = IMAGE_PRESETS.wide;
+    let html = galleryHtml();
+    const files = [];
+    const added = [];
+    for (const file of state.galleryQueue) {
+      if (!file.type.startsWith('image/')) throw new Error(`${file.name} is not an image.`);
+      const encoded = await cropPhotoForGallery(file, preset);
+      if (!encoded) throw new Error(`${file.name} could not be encoded in this browser.`);
+      const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim() || 'photo';
+      const path = assetPathFor('wide', name, state.assetPaths.concat(added), encoded.ext);
+      const result = addGalleryPhoto(html, target, { path, alt: name, caption: name });
+      if (!result.changed) throw new Error(result.reason);
+      html = result.html;
+      files.push({ path, base64: encodeBytes(await encoded.blob.arrayBuffer()) });
+      added.push(path);
+    }
+    files.push({ path: 'schools.html', base64: encodeText(html) });
+    const bump = bumpServiceWorkerCache(state.swSource);
+    if (bump.changed) files.push({ path: 'sw.js', base64: encodeText(bump.source) });
+    const result = await commitFiles(files, buildCommitMessage(`photos in the ${target.toUpperCase()} gallery`));
+    setStatus(status, `Saved ${files.length - 1 - (bump.changed ? 1 : 0)} photo${files.length - 2 - (bump.changed ? 1 : 0) === 1 ? '' : 's'} into ${target.toUpperCase()}. `, 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
+    state.galleryQueue = [];
+    $('studio-gallery-files').value = '';
+    await loadRepoState();
+  } catch (error) {
+    if (sessionEnded(error)) return;
+    setStatus(status, error instanceof ApiError ? error.message : `The gallery was not saved: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 // ---------- videos ----------
 
 const videoWhere = () => $('studio-video-where').value;
@@ -1199,6 +1355,36 @@ function wire() {
 
   $('studio-photo-name').addEventListener('input', updatePathHint);
   $('studio-photo-form').addEventListener('submit', uploadPhoto);
+
+  $('studio-gallery-target').addEventListener('change', event => {
+    state.galleryTarget = event.target.value;
+    state.galleryHtml = state.schoolsHtml;
+    state.galleryQueue = [];
+    $('studio-gallery-files').value = '';
+    setStatus($('studio-gallery-status'), '');
+    renderGalleryManager();
+  });
+  const galleryInput = $('studio-gallery-files');
+  const queueGalleryFiles = files => {
+    state.galleryQueue = [...files];
+    setStatus($('studio-gallery-status'), '');
+    renderGalleryManager();
+  };
+  galleryInput.addEventListener('change', () => queueGalleryFiles(galleryInput.files || []));
+  const galleryDrop = $('studio-gallery-drop');
+  ['dragenter', 'dragover'].forEach(type => galleryDrop.addEventListener(type, event => {
+    event.preventDefault();
+    galleryDrop.classList.add('is-over');
+  }));
+  ['dragleave', 'drop'].forEach(type => galleryDrop.addEventListener(type, event => {
+    event.preventDefault();
+    galleryDrop.classList.remove('is-over');
+  }));
+  galleryDrop.addEventListener('drop', event => {
+    const files = event.dataTransfer?.files;
+    if (files && files.length) queueGalleryFiles(files);
+  });
+  $('studio-gallery-save').addEventListener('click', saveGallery);
 
   const stored = readStoredToken();
   if (stored) {
