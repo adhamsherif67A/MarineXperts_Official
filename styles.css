@@ -170,6 +170,8 @@ section[id]{scroll-margin-top:92px}
 .mosaic-tile{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding:16px;border-radius:10px;background:linear-gradient(145deg,#264b5d,#102b3d 62%,#0a1d2c);isolation:isolate}
 .mosaic-tile:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 58% 44%,rgba(173,204,198,.17),transparent 54%)}
 .mosaic-tile:after{content:"";position:absolute;inset:25% 0 0;background:linear-gradient(180deg,transparent,rgba(3,13,21,.83));z-index:-1}
+/* A photo fills its tile at every width, not just on phones. */
+.mosaic-tile img.mosaic-photo{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
 .mosaic-feature{grid-column:span 2;grid-row:span 2}
 .mosaic-wide{grid-column:span 2}
 .mosaic-small{grid-column:span 1}
@@ -180,7 +182,7 @@ section[id]{scroll-margin-top:92px}
 .mosaic-cool{background:linear-gradient(145deg,#2c6674,#163c50 57%,#0a2336)}
 .mosaic-warm{background:linear-gradient(145deg,#645644,#253b49 57%,#0b2133)}
 .mosaic-light{background:linear-gradient(145deg,#4d6970,#203e4b 58%,#0a2133)}
-@media(max-width:640px){.school-mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:150px;gap:8px}.mosaic-feature{grid-column:span 2;grid-row:span 1}.mosaic-wide{grid-column:span 2}.mosaic-small{grid-column:span 1}.mosaic-tile img.mosaic-photo{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+@media(max-width:640px){.school-mosaic{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:150px;gap:8px}.mosaic-feature{grid-column:span 2;grid-row:span 1}.mosaic-wide{grid-column:span 2}.mosaic-small{grid-column:span 1}
 .mosaic-tile>span{text-shadow:0 1px 8px rgba(3,13,21,.8)}
 .mosaic-tile.mosaic-has-photo:before{opacity:.28}
 .mosaic-tile.mosaic-has-photo:after{inset:40% 0 0;background:linear-gradient(180deg,transparent,rgba(3,13,21,.78))}
