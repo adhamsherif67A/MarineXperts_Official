@@ -485,9 +485,162 @@ export function readGalleryTiles(doc) {
       caption: tile.querySelector('b')?.textContent?.trim() || '',
       hasPhoto: Boolean(tile.querySelector('img'))
     }));
-    if (id && tiles.length) galleries.push({ id, title, tiles });
+    if (id) galleries.push({ id, title, tiles });
   });
   return galleries;
+}
+
+// Every card on the site is its own gallery: up to eleven photos that change
+// one at a time on the page, and open together when a visitor taps the card.
+export const CARD_LIMITS = { maxPhotos: 11 };
+
+// Works for any card container on the site: a school mosaic, a section row, or
+// the Behind the Waves mosaic. The container is a div with an id.
+function mosaicRange(source, containerId) {
+  const marker = `id="${containerId}"`;
+  const idAt = source.indexOf(marker);
+  if (idAt === -1) return null;
+  const tagStart = source.lastIndexOf('<div', idAt);
+  if (tagStart === -1) return null;
+  const openEnd = source.indexOf('>', idAt) + 1;
+  let depth = 1;
+  let cursor = openEnd;
+  while (depth > 0) {
+    const nextOpen = source.indexOf('<div', cursor);
+    const nextClose = source.indexOf('</div>', cursor);
+    if (nextClose === -1) return null;
+    if (nextOpen !== -1 && nextOpen < nextClose) {
+      depth += 1;
+      cursor = nextOpen + 4;
+    } else {
+      depth -= 1;
+      cursor = nextClose + 6;
+    }
+  }
+  return { start: tagStart, openEnd, closeStart: cursor - 6 };
+}
+
+function cardSpans(block) {
+  const spans = [];
+  let cursor = 0;
+  while (true) {
+    const asDiv = block.indexOf('<div class="mosaic-tile', cursor);
+    const asFigure = block.indexOf('<figure class="mosaic-tile', cursor);
+    const useDiv = asDiv !== -1 && (asFigure === -1 || asDiv < asFigure);
+    const start = useDiv ? asDiv : asFigure;
+    if (start === -1) break;
+    const closeTag = useDiv ? '</div>' : '</figure>';
+    const close = block.indexOf(closeTag, start);
+    if (close === -1) break;
+    const end = close + closeTag.length;
+    spans.push({ start, end });
+    cursor = end;
+  }
+  return spans;
+}
+
+// Every card in a section, with the photos it holds.
+export function readCardGalleries(html, galleryId) {
+  const source = String(html || '');
+  const range = mosaicRange(source, galleryId);
+  if (!range) return [];
+  const block = source.slice(range.openEnd, range.closeStart);
+  return cardSpans(block).map((span, index) => {
+    const tile = block.slice(span.start, span.end);
+    if (/<video|<iframe/i.test(tile)) return null;
+    const photos = [...tile.matchAll(/<img[^>]*src="([^"]*)"[^>]*>/gi)].map(match => ({
+      path: match[1],
+      alt: (match[0].match(/alt="([^"]*)"/i) || [])[1] || ''
+    }));
+    return {
+      index,
+      label: (tile.match(/<span[^>]*>([^<]*)<\/span>/i) || [])[1] || `Card ${index + 1}`,
+      caption: (tile.match(/<b[^>]*>([^<]*)<\/b>/i) || [])[1] || '',
+      photos
+    };
+  }).filter(Boolean);
+}
+
+function rewriteCard(html, galleryId, cardIndex, transform) {
+  const source = String(html || '');
+  const range = mosaicRange(source, galleryId);
+  if (!range) return { html: source, changed: false, reason: 'That section was not found in schools.html.' };
+  const block = source.slice(range.openEnd, range.closeStart);
+  const spans = cardSpans(block);
+  const position = Number(cardIndex);
+  if (!Number.isInteger(position) || position < 0 || position >= spans.length) {
+    return { html: source, changed: false, reason: 'That card is not in the section any more.' };
+  }
+  const span = spans[position];
+  const tile = block.slice(span.start, span.end);
+  const result = transform(tile);
+  if (!result.changed) return { html: source, changed: false, reason: result.reason };
+  const updated = block.slice(0, span.start) + result.tile + block.slice(span.end);
+  return { html: source.slice(0, range.openEnd) + updated + source.slice(range.closeStart), changed: true, count: result.count };
+}
+
+const cardPhotos = tile => [...tile.matchAll(/<img[^>]*class="mosaic-photo"[^>]*>/gi)].map(match => match[0]);
+
+// Adds one photo to a card, up to eleven.
+export function addCardPhoto(html, galleryId, cardIndex, spec = {}) {
+  const path = String(spec.path || '').trim();
+  if (!path) return { html: String(html || ''), changed: false, reason: 'Give a photo path first.' };
+  const alt = String(spec.alt || '').replace(/"/g, '&quot;');
+  return rewriteCard(html, galleryId, cardIndex, tile => {
+    const photos = cardPhotos(tile);
+    if (photos.length >= CARD_LIMITS.maxPhotos) {
+      return { changed: false, reason: `That card already holds ${CARD_LIMITS.maxPhotos} photos, the most it takes.` };
+    }
+    const cleaned = tile
+      .replace(/<small>Photo to add<\/small>/i, '')
+      .replace('class="mosaic-tile', 'class="mosaic-tile mosaic-has-photo');
+    const tag = `<img class="mosaic-photo" src="${path}" alt="${alt}">`;
+    // New photos join the end of the card, so the order he uploads is the order
+    // a visitor sees.
+    const existing = [...cleaned.matchAll(/<img[^>]*class="mosaic-photo"[^>]*>/gi)];
+    const at = existing.length
+      ? existing[existing.length - 1].index + existing[existing.length - 1][0].length
+      : cleaned.indexOf('>') + 1;
+    const tile2 = cleaned.slice(0, at) + tag + cleaned.slice(at);
+    return { changed: true, tile: tile2, count: photos.length + 1 };
+  });
+}
+
+// Takes one photo out of a card.
+export function removeCardPhoto(html, galleryId, cardIndex, photoIndex) {
+  return rewriteCard(html, galleryId, cardIndex, tile => {
+    const matches = [...tile.matchAll(/<img[^>]*class="mosaic-photo"[^>]*>/gi)];
+    const position = Number(photoIndex);
+    if (!Number.isInteger(position) || position < 0 || position >= matches.length) {
+      return { changed: false, reason: 'That photo is not in the card any more.' };
+    }
+    const match = matches[position];
+    let tile2 = tile.slice(0, match.index) + tile.slice(match.index + match[0].length);
+    if (!cardPhotos(tile2).length) {
+      tile2 = tile2.replace('mosaic-tile mosaic-has-photo', 'mosaic-tile');
+    }
+    return { changed: true, tile: tile2, count: matches.length - 1 };
+  });
+}
+
+// Moves one photo earlier or later inside a card.
+export function moveCardPhoto(html, galleryId, cardIndex, from, to) {
+  return rewriteCard(html, galleryId, cardIndex, tile => {
+    const matches = [...tile.matchAll(/<img[^>]*class="mosaic-photo"[^>]*>/gi)];
+    const start = Number(from);
+    const target = Number(to);
+    if (!Number.isInteger(start) || !Number.isInteger(target) || start < 0 || target < 0 || start >= matches.length || target >= matches.length) {
+      return { changed: false, reason: 'That photo is not in the card any more.' };
+    }
+    if (start === target) return { changed: false, reason: 'It is already there.' };
+    const tags = matches.map(match => match[0]);
+    const [moved] = tags.splice(start, 1);
+    tags.splice(target, 0, moved);
+    let without = tile;
+    matches.forEach(match => { without = without.replace(match[0], ''); });
+    const at = without.indexOf('>') + 1;
+    return { changed: true, tile: without.slice(0, at) + tags.join('') + without.slice(at), count: tags.length };
+  });
 }
 
 // Puts one photo into one mosaic tile of one school gallery in the raw

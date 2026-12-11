@@ -121,3 +121,147 @@ if (journeyTrack) {
     updateJourneyProgress();
   }
 }
+
+// Every card is its own gallery. It shows one of its photos at a time, changes
+// to the next every four seconds, and opens the whole set when a visitor taps it.
+const galleryCards = [...document.querySelectorAll('.mosaic-tile, .photo-card')]
+  .map(tile => ({ tile, photos: [...tile.querySelectorAll('img.mosaic-photo')] }))
+  .filter(card => card.photos.length);
+
+if (galleryCards.length) {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const STEP_MS = 4000;
+
+  galleryCards.forEach(({ tile, photos }) => {
+    photos.forEach((photo, index) => {
+      photo.classList.toggle('is-current', index === 0);
+    });
+    tile.dataset.photoCount = String(photos.length);
+    if (photos.length > 1) tile.classList.add('has-slides');
+    tile.tabIndex = 0;
+    tile.setAttribute('role', 'button');
+    tile.setAttribute('aria-label', `${(tile.querySelector('b')?.textContent || 'Photo').trim()}, ${photos.length} photo${photos.length === 1 ? '' : 's'}`);
+  });
+
+  // One clock for the page: each card moves on its own beat, staggered a little
+  // so the row does not flash in unison.
+  let cardIndex = 0;
+  let held = false;
+  let resumeTimer = null;
+  const advanceAll = () => {
+    if (held || document.hidden || document.body.classList.contains('lightbox-open')) return;
+    if (reducedMotion.matches) return;
+    galleryCards.forEach(({ tile, photos }) => {
+      if (photos.length < 2) return;
+      if (!tile.dataset.visible || tile.dataset.visible === 'false') return;
+      const current = photos.findIndex(photo => photo.classList.contains('is-current'));
+      const next = (current + 1) % photos.length;
+      photos[current]?.classList.remove('is-current');
+      photos[next]?.classList.add('is-current');
+    });
+    cardIndex += 1;
+  };
+  const hold = () => {
+    held = true;
+    if (resumeTimer) clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(() => { held = false; }, 9000);
+  };
+  galleryCards.forEach(({ tile }) => {
+    ['pointerdown', 'touchstart', 'mouseenter', 'focusin'].forEach(type => {
+      tile.addEventListener(type, hold, { passive: true });
+    });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(entries => {
+        entries.forEach(entry => { tile.dataset.visible = entry.isIntersecting ? 'true' : 'false'; });
+      }, { threshold: 0.35 }).observe(tile);
+    }
+  });
+  setInterval(advanceAll, STEP_MS);
+
+  // The full set, full screen.
+  const lightbox = document.createElement('div');
+  lightbox.className = 'gallery-lightbox';
+  lightbox.hidden = true;
+  lightbox.innerHTML = '<div class="gallery-lightbox-inner" role="dialog" aria-modal="true" aria-label="Photos on this card">'
+    + '<button class="gallery-lightbox-close" type="button" aria-label="Close the photos">✕</button>'
+    + '<p class="gallery-lightbox-count" aria-live="polite"></p>'
+    + '<div class="gallery-lightbox-strip"></div>'
+    + '<button class="gallery-lightbox-arrow is-prev" type="button" aria-label="Previous photo">‹</button>'
+    + '<button class="gallery-lightbox-arrow is-next" type="button" aria-label="Next photo">›</button>'
+    + '</div>';
+  document.body.append(lightbox);
+  const strip = lightbox.querySelector('.gallery-lightbox-strip');
+  const counter = lightbox.querySelector('.gallery-lightbox-count');
+  let opener = null;
+
+  const cardsInLightbox = () => [...strip.children];
+  const updateCounter = () => {
+    const cards = cardsInLightbox();
+    if (!cards.length) return;
+    const width = cards[0].getBoundingClientRect().width || 1;
+    const index = Math.min(cards.length, Math.round(strip.scrollLeft / width) + 1);
+    counter.textContent = `${index} / ${cards.length}`;
+  };
+  const stepLightbox = direction => {
+    const cards = cardsInLightbox();
+    if (!cards.length) return;
+    const width = cards[0].getBoundingClientRect().width || strip.clientWidth;
+    strip.scrollBy({ left: direction * width, behavior: 'smooth' });
+  };
+  const closeLightbox = () => {
+    lightbox.hidden = true;
+    document.body.classList.remove('lightbox-open');
+    strip.replaceChildren();
+    if (opener) opener.focus();
+  };
+  const openLightbox = tile => {
+    const photos = [...tile.querySelectorAll('img.mosaic-photo')];
+    if (!photos.length) return;
+    const caption = tile.querySelector('b')?.textContent?.trim() || '';
+    strip.replaceChildren();
+    photos.forEach((photo, index) => {
+      const figure = document.createElement('figure');
+      figure.className = 'gallery-lightbox-card';
+      const image = document.createElement('img');
+      image.src = photo.getAttribute('src');
+      image.alt = photo.getAttribute('alt') || caption;
+      figure.append(image);
+      const text = document.createElement('figcaption');
+      text.textContent = `${caption}${photos.length > 1 ? ` · ${index + 1}` : ''}`;
+      figure.append(text);
+      strip.append(figure);
+    });
+    lightbox.hidden = false;
+    document.body.classList.add('lightbox-open');
+    opener = tile;
+    strip.scrollLeft = 0;
+    updateCounter();
+    lightbox.querySelector('.gallery-lightbox-close').focus();
+  };
+
+  galleryCards.forEach(({ tile }) => {
+    let downAt = null;
+    tile.addEventListener('pointerdown', event => { downAt = { x: event.clientX, y: event.clientY }; }, { passive: true });
+    tile.addEventListener('click', event => {
+      if (downAt && Math.abs(event.clientX - downAt.x) + Math.abs(event.clientY - downAt.y) > 12) return;
+      openLightbox(tile);
+    });
+    tile.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      openLightbox(tile);
+    });
+  });
+
+  lightbox.querySelector('.gallery-lightbox-close').addEventListener('click', closeLightbox);
+  lightbox.querySelector('.is-prev').addEventListener('click', () => stepLightbox(-1));
+  lightbox.querySelector('.is-next').addEventListener('click', () => stepLightbox(1));
+  lightbox.addEventListener('click', event => { if (event.target === lightbox) closeLightbox(); });
+  strip.addEventListener('scroll', updateCounter, { passive: true });
+  document.addEventListener('keydown', event => {
+    if (lightbox.hidden) return;
+    if (event.key === 'Escape') { closeLightbox(); return; }
+    if (event.key === 'ArrowRight') { event.preventDefault(); stepLightbox(1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); stepLightbox(-1); }
+  });
+}

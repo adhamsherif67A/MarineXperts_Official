@@ -152,6 +152,30 @@
               </dl>
             </div>
           </div>
+          <form class="studio-card" id="studio-gallery-form">
+            <div class="studio-panel-head">
+              <div>
+                <p class="studio-eyebrow">Section gallery</p>
+                <h2>Photos in a section</h2>
+                <p class="studio-hint">Every section takes up to eleven photos. Pick several at once and they are saved together, in one commit. The gallery on the site shows them one at a time and moves on by itself every four seconds.</p>
+              </div>
+              <button class="studio-button" type="button" id="studio-gallery-save">Save gallery</button>
+            </div>
+            <label class="studio-label" for="studio-gallery-target">Section</label>
+            <select class="studio-input" id="studio-gallery-target"></select>
+            <label class="studio-label" for="studio-gallery-card">Card</label>
+            <select class="studio-input" id="studio-gallery-card"></select>
+            <label class="studio-label" for="studio-gallery-files">Add photos</label>
+            <label class="studio-drop" id="studio-gallery-drop">
+              <input id="studio-gallery-files" type="file" accept="image/*" multiple>
+              <span class="studio-drop-plus">+</span>
+              <strong>Drop photos here or browse</strong>
+              <small>Pick as many as you like, up to eleven in the section</small>
+            </label>
+            <p class="studio-hint" id="studio-gallery-note">Pick a section to see its photos.</p>
+            <div class="studio-gallery-list" id="studio-gallery-list"></div>
+            <p class="studio-status" id="studio-gallery-status" role="status" aria-live="polite"></p>
+          </form>
         </section>
 
         <section class="studio-panel" id="panel-videos" hidden>
