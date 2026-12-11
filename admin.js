@@ -549,7 +549,7 @@ function renderPhotoForm() {
     placeSelect.append(boardGroup);
   }
 
-  state.galleries.forEach(gallery => {
+  state.galleries.filter(gallery => gallery.tiles.length).forEach(gallery => {
     const group = document.createElement('optgroup');
     group.label = `School gallery · ${gallery.title}`;
     gallery.tiles.forEach(tile => {

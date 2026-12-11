@@ -485,7 +485,7 @@ export function readGalleryTiles(doc) {
       caption: tile.querySelector('b')?.textContent?.trim() || '',
       hasPhoto: Boolean(tile.querySelector('img'))
     }));
-    if (id && tiles.length) galleries.push({ id, title, tiles });
+    if (id) galleries.push({ id, title, tiles });
   });
   return galleries;
 }
