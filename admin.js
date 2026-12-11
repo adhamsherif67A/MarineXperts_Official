@@ -550,6 +550,8 @@ function renderPhotoForm() {
     placeSelect.append(boardGroup);
   }
 
+  // The gallery slots still update the home teaser when a school photo changes,
+  // so they stay; the multi-drop guard above stops them losing photos silently.
   state.galleries.filter(gallery => gallery.tiles.length).forEach(gallery => {
     const group = document.createElement('optgroup');
     group.label = `School gallery · ${gallery.title}`;
@@ -1384,7 +1386,17 @@ function wire() {
   });
 
   const fileInput = $('studio-photo-file');
-  fileInput.addEventListener('change', () => loadPhotoFile(fileInput.files && fileInput.files[0]));
+  fileInput.addEventListener('change', () => {
+    const picked = fileInput.files || [];
+    // Never drop a multi-pick silently: say what happened and where several
+    // photos at once belong.
+    const note = picked.length > 1
+      ? `That was ${picked.length} photos. This form saves one at a time, so it took the first. To put several on one card, use "Photos in a section" below.`
+      : '';
+    loadPhotoFile(picked[0]).then(() => {
+      if (note) setStatus($('studio-photo-status'), note, 'error');
+    });
+  });
 
   const drop = $('studio-drop');
   ['dragenter', 'dragover'].forEach(type => drop.addEventListener(type, event => {
@@ -1396,8 +1408,17 @@ function wire() {
     drop.classList.remove('is-over');
   }));
   drop.addEventListener('drop', event => {
-    const file = event.dataTransfer?.files?.[0];
-    if (file) loadPhotoFile(file);
+    const dropped = event.dataTransfer?.files || [];
+    const file = dropped[0];
+    if (!file) return;
+    // Dropping a handful of photos here used to keep the first and quietly throw
+    // the rest away. Say so, and point at the form that takes several.
+    const note = dropped.length > 1
+      ? `You dropped ${dropped.length} photos. This form saves one, so it took the first. To put several on one card, use "Photos in a section" below.`
+      : '';
+    loadPhotoFile(file).then(() => {
+      if (note) setStatus($('studio-photo-status'), note, 'error');
+    });
   });
 
   $('studio-photo-name').addEventListener('input', updatePathHint);
