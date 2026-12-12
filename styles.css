@@ -444,3 +444,7 @@ body.lightbox-open{overflow:hidden}
   .member-announcement h3{font-size:22px}
   .member-file{padding:12px}
 }
+
+/* The subscribe link beside Sign out in the members card. */
+.member-notify{display:inline-flex;align-items:center;gap:.4rem;padding:.7rem 1rem;border:1px solid rgba(224,195,145,.55);border-radius:999px;color:#e0c391;font-size:.86rem;letter-spacing:.01em;text-decoration:none;background:rgba(224,195,145,.06)}
+.member-notify:hover,.member-notify:focus-visible{background:rgba(224,195,145,.14);color:#f2dcb4}

@@ -17,8 +17,9 @@ const CLIENT_ID = (clientIdMeta && clientIdMeta.content ? clientIdMeta.content :
 
 // The Apps Script web app that stores the verified email of everyone who signs
 // in. Empty until the board deploys it; see apps-script/README.md.
-const notifyMeta = document.querySelector('meta[name="member-notify-url"]');
-const NOTIFY_URL = (notifyMeta && notifyMeta.content ? notifyMeta.content : '').trim();
+const formMeta = document.querySelector('meta[name="member-notify-form"]');
+const NOTIFY_FORM = (formMeta && formMeta.content ? formMeta.content : '').trim();
+const NOTIFY_ENTRY = 'entry.470288051';
 
 const elements = {
   gate: document.getElementById('member-gate'),
@@ -102,25 +103,15 @@ function handleCredential(response) {
   state.member = session;
   renderGate();
   loadAnnouncements();
-  subscribeMember(response.credential);
 }
 
-// Hand the ID token to the Apps Script web app, which asks Google what it means
-// and stores the email Google confirms. Fire and forget: an Apps Script web app
-// does not answer a CORS preflight, so the body goes as text/plain and the reply
-// is ignored. Failing here must never keep anyone out of the feed.
-function subscribeMember(credential) {
-  if (!NOTIFY_URL || !credential) return;
-  try {
-    fetch(NOTIFY_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ credential })
-    }).catch(() => {});
-  } catch (error) {
-    // Nothing to do: the next sign-in tries again.
-  }
+// Google Forms is the public surface for subscriptions: it answers a stranger's
+// browser where an anonymous Apps Script web app did not. The signed-in address
+// is prefilled, so one tap submits it.
+function notifyFormUrl(email) {
+  if (!NOTIFY_FORM) return '';
+  const base = NOTIFY_FORM + (NOTIFY_FORM.indexOf('?') === -1 ? '?' : '&');
+  return `${base}usp=pp_url&${NOTIFY_ENTRY}=${encodeURIComponent(email || '')}`;
 }
 
 function signOut() {
@@ -150,7 +141,7 @@ function gateMarkup() {
       title: `Welcome back, ${state.member.name.split(' ')[0] || 'member'}`,
       body: state.member.email,
       note: 'Signed in with Google. Any Google account can open the board announcements, so treat this space as team-only rather than secret.'
-        + (NOTIFY_URL ? ' You will get an email when the board posts something new.' : ''),
+        + (NOTIFY_FORM ? ' Ask for email updates below and you will hear about every new post.' : ''),
       signedIn: true
     };
   }
@@ -189,6 +180,15 @@ function renderGate(message = '') {
     button.textContent = 'Sign out';
     button.addEventListener('click', signOut);
     row.append(button);
+    if (NOTIFY_FORM) {
+      const notify = document.createElement('a');
+      notify.className = 'member-notify';
+      notify.href = notifyFormUrl(state.member.email);
+      notify.target = '_blank';
+      notify.rel = 'noopener';
+      notify.textContent = 'Get an email when the board posts';
+      row.append(notify);
+    }
     elements.gate.append(row);
   } else if (!CLIENT_ID) {
     const button = document.createElement('button');
