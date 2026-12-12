@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v52';
+const CACHE_NAME = 'marinexperts-site-v53';
 const CORE_FILES = [
   './',
   './index.html',
@@ -59,6 +59,9 @@ self.addEventListener('fetch', event => {
   if (/\.mp4$/i.test(url.pathname)) return;
   // Saved site content is edited from the board studio; always read it fresh.
   if (/site-content\.json$/i.test(url.pathname)) return;
+  // The home page previews read the gallery pages fresh, so a photo saved in the
+  // studio shows up there without waiting for a new cache.
+  if (url.searchParams.has('fresh')) return;
   // The studio and its script decide what a save writes. A cached copy would run
   // an older build against today's pages, so always read them fresh too.
   if (/\/(admin\.html|admin\.js|assets\/admin\.css)$/i.test(url.pathname)) return;
