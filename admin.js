@@ -34,7 +34,15 @@ import {
   replaceHeroVideo,
   addVideoCard,
   bumpServiceWorkerCache,
-  VIDEO_LIMITS
+  VIDEO_LIMITS,
+  ANNOUNCEMENTS_PATH,
+  ANNOUNCEMENT_LIMITS,
+  announcementKind,
+  announcementAssetPath,
+  normalizeAnnouncements,
+  announcementJson,
+  newAnnouncementId,
+  fileExtension
 } from './assets/site-content-core.mjs';
 
 const OWNER = 'adhamsherif67A';
@@ -93,7 +101,9 @@ const state = {
   galleryQueue: [],
   gallerySaving: false,
   galleryHtml: null,
-  video: null
+  video: null,
+  announcements: [],
+  announcementFile: null
 };
 
 const NAV_SLOTS = {
@@ -248,13 +258,14 @@ async function loadRepoState() {
   const status = $('studio-content-status');
   setStatus(status, 'Loading the live page…');
   try {
-    const [pageResponse, schoolsResponse, behindResponse, swResponse, assetResponse, contentResponse] = await Promise.all([
+    const [pageResponse, schoolsResponse, behindResponse, swResponse, assetResponse, contentResponse, announcementsResponse] = await Promise.all([
       fetch(`index.html?_=${Date.now()}`, { cache: 'no-store' }),
       fetch(`schools.html?_=${Date.now()}`, { cache: 'no-store' }),
       fetch(`behind-the-waves.html?_=${Date.now()}`, { cache: 'no-store' }),
       fetch(`sw.js?_=${Date.now()}`, { cache: 'no-store' }),
       api(`/repos/${OWNER}/${REPO}/contents/assets?ref=${state.branch}`),
-      api(`/repos/${OWNER}/${REPO}/contents/${CONTENT_PATH}?ref=${state.branch}`)
+      api(`/repos/${OWNER}/${REPO}/contents/${CONTENT_PATH}?ref=${state.branch}`),
+      api(`/repos/${OWNER}/${REPO}/contents/${ANNOUNCEMENTS_PATH}?ref=${state.branch}`)
     ]);
 
     state.indexHtml = await pageResponse.text();
@@ -283,6 +294,19 @@ async function loadRepoState() {
       throw new ApiError(contentResponse.status, 'load', await apiDetail(contentResponse));
     }
 
+    if (announcementsResponse.ok) {
+      const file = await announcementsResponse.json();
+      try {
+        state.announcements = normalizeAnnouncements(JSON.parse(decodeText(file.content)));
+      } catch (error) {
+        state.announcements = [];
+      }
+    } else if (announcementsResponse.status === 404) {
+      state.announcements = [];
+    } else {
+      throw new ApiError(announcementsResponse.status, 'load', await apiDetail(announcementsResponse));
+    }
+
     state.working = mergeContent(state.live, state.saved);
     state.galleryHtml = null;
     state.galleryQueue = [];
@@ -291,6 +315,7 @@ async function loadRepoState() {
     renderPhotoForm();
     renderGalleryManager();
     updateVideoUi();
+    renderAnnouncements();
     setStatus(status, '');
   } catch (error) {
     const message = error instanceof ApiError ? error.message : 'The live page could not be loaded. Reload to try again.';
@@ -472,9 +497,14 @@ async function saveContent() {
 }
 
 // One commit for every file in the change, through the Git data API.
+// A file marked { delete: true } is removed from the tree in the same commit.
 async function commitFiles(files, message) {
   const blobs = [];
   for (const file of files) {
+    if (file.delete) {
+      blobs.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
+      continue;
+    }
     const response = await api(`/repos/${OWNER}/${REPO}/git/blobs`, {
       method: 'POST',
       body: JSON.stringify({ content: file.base64, encoding: 'base64' })
@@ -1541,6 +1571,208 @@ async function saveVideo(event) {
   }
 }
 
+// ---------- announcements ----------
+
+function formatAnnouncementDate(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'undated';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function loadAnnouncementFile(file) {
+  const note = $('studio-announcement-file-note');
+  state.announcementFile = file || null;
+  if (!file) {
+    note.textContent = 'Nothing attached yet.';
+    return;
+  }
+  const kind = announcementKind(file);
+  note.textContent = `${file.name} · ${formatBytes(file.size)} · saves as ${kind}`;
+}
+
+// Photos go through the same canvas path as the rest of the studio: HEIC from an
+// iPhone is decoded, everything is drawn down to 1600px wide and encoded to webp
+// (or jpeg where the browser refuses webp).
+async function prepareAnnouncementPhoto(file) {
+  const source = await loadPhotoSource(file);
+  const scale = Math.min(1, ANNOUNCEMENT_LIMITS.imageWidth / Math.max(1, source.width));
+  const width = Math.max(1, Math.round(source.width * scale));
+  const height = Math.max(1, Math.round(source.height * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  source.draw(context, 0, 0, source.width, source.height, 0, 0, width, height);
+  source.close();
+  const encoded = await canvasToBlob(canvas, ANNOUNCEMENT_LIMITS.imageQuality);
+  if (!encoded) throw new Error('this browser could not convert the photo. Try a JPG version of it');
+  return encoded;
+}
+
+function resetAnnouncementForm() {
+  state.announcementFile = null;
+  $('studio-announcement-title').value = '';
+  $('studio-announcement-body').value = '';
+  $('studio-announcement-caption').value = '';
+  $('studio-announcement-file').value = '';
+  $('studio-announcement-file-note').textContent = 'Nothing attached yet.';
+}
+
+function renderAnnouncements() {
+  const list = $('studio-announcement-list');
+  const count = $('studio-announcement-count');
+  if (!list || !count) return;
+  list.replaceChildren();
+  if (!state.announcements.length) {
+    count.textContent = 'Nothing published yet. The members portal shows an empty state until the first one goes up.';
+    return;
+  }
+  count.textContent = `${state.announcements.length} published. The newest sits at the top of the members portal.`;
+  state.announcements.forEach(entry => {
+    const row = document.createElement('article');
+    row.className = 'studio-announcement-row';
+
+    const head = document.createElement('div');
+    head.className = 'studio-announcement-head';
+    const title = document.createElement('strong');
+    title.textContent = entry.title;
+    const date = document.createElement('span');
+    date.textContent = formatAnnouncementDate(entry.date);
+    head.append(title, date);
+
+    const body = document.createElement('p');
+    body.className = 'studio-announcement-body';
+    body.textContent = entry.body;
+
+    row.append(head, body);
+
+    const media = entry.media || [];
+    if (media.length) {
+      const note = document.createElement('p');
+      note.className = 'studio-announcement-media';
+      note.textContent = media.map(item => `${item.type} · ${item.name || String(item.path).split('/').pop()}`).join('  ·  ');
+      row.append(note);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'studio-announcement-actions';
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'studio-button studio-button-quiet';
+    remove.textContent = 'Delete';
+    remove.addEventListener('click', () => deleteAnnouncement(entry.id));
+    actions.append(remove);
+    row.append(actions);
+
+    list.append(row);
+  });
+}
+
+async function saveAnnouncement(event) {
+  event.preventDefault();
+  const status = $('studio-announcement-status');
+  const button = $('studio-announcement-submit');
+  if (!state.canWrite) {
+    setStatus(status, 'This token cannot write to the repository, so nothing can be published.', 'error');
+    return;
+  }
+  const title = $('studio-announcement-title').value.trim();
+  const body = $('studio-announcement-body').value.trim();
+  const caption = $('studio-announcement-caption').value.trim();
+  if (!title) {
+    setStatus(status, 'Give the announcement a title.', 'error');
+    return;
+  }
+  if (!body) {
+    setStatus(status, 'Write the message members will read.', 'error');
+    return;
+  }
+
+  const file = state.announcementFile;
+  button.disabled = true;
+  setStatus(status, file ? 'Preparing the attachment…' : 'Publishing…');
+
+  try {
+    const files = [];
+    const media = [];
+    if (file) {
+      const kind = announcementKind(file);
+      if (kind === 'photo') {
+        const prepared = await prepareAnnouncementPhoto(file);
+        const path = announcementAssetPath(title, file.name, prepared.ext, state.assetPaths);
+        files.push({ path, base64: encodeBytes(await prepared.blob.arrayBuffer()) });
+        media.push({ type: 'photo', path, caption, name: file.name });
+      } else {
+        const limit = kind === 'video' ? ANNOUNCEMENT_LIMITS.videoBytes : ANNOUNCEMENT_LIMITS.fileBytes;
+        if (file.size > limit) {
+          throw new Error(`that attachment is ${formatBytes(file.size)}. Keep it under ${formatBytes(limit)} so the save stays reliable.`);
+        }
+        if (kind === 'video' && !VIDEO_LIMITS.types.includes(file.type)) {
+          throw new Error('that video is not an mp4 or webm. Export it as mp4 and try again.');
+        }
+        const path = announcementAssetPath(title, file.name, fileExtension(file), state.assetPaths);
+        files.push({ path, base64: encodeBytes(await file.arrayBuffer()) });
+        media.push({ type: kind, path, caption, name: file.name, bytes: file.size, mime: file.type || '' });
+      }
+    }
+
+    const entry = {
+      id: newAnnouncementId(),
+      title,
+      body,
+      date: new Date().toISOString(),
+      media,
+      notifiedAt: null
+    };
+    const next = [entry, ...state.announcements];
+    files.push({ path: ANNOUNCEMENTS_PATH, base64: encodeText(announcementJson(next)) });
+
+    setStatus(status, 'Publishing to GitHub…');
+    const result = await commitFiles(files, `Publish an announcement from Board Studio: ${title}`);
+    state.announcements = normalizeAnnouncements(next);
+    media.forEach(item => state.assetPaths.push(item.path));
+    renderAnnouncements();
+    resetAnnouncementForm();
+    setStatus(status, 'Published. ', 'good', [commitLink(result.sha), ' The members portal picks it up on the next load. The live site updates in about a minute.']);
+  } catch (error) {
+    if (sessionEnded(error)) return;
+    setStatus(status, error instanceof ApiError ? error.message : `The announcement was not published: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function deleteAnnouncement(id) {
+  const entry = state.announcements.find(item => item.id === id);
+  const status = $('studio-announcement-status');
+  if (!entry) return;
+  if (!state.canWrite) {
+    setStatus(status, 'This token cannot write to the repository, so nothing can be deleted.', 'error');
+    return;
+  }
+  if (!window.confirm(`Delete “${entry.title}”? It disappears from the members portal.`)) return;
+
+  const next = state.announcements.filter(item => item.id !== id);
+  const files = [{ path: ANNOUNCEMENTS_PATH, base64: encodeText(announcementJson(next)) }];
+  // Take the attachment with it, unless another announcement still points at it.
+  const stillUsed = new Set(next.flatMap(item => (item.media || []).map(media => media.path)));
+  (entry.media || []).forEach(media => {
+    if (media.path && !stillUsed.has(media.path)) files.push({ path: media.path, delete: true });
+  });
+
+  setStatus(status, 'Deleting…');
+  try {
+    const result = await commitFiles(files, `Delete an announcement from Board Studio: ${entry.title}`);
+    state.announcements = normalizeAnnouncements(next);
+    renderAnnouncements();
+    setStatus(status, 'Deleted. ', 'good', [commitLink(result.sha), ' The members portal drops it on the next load.']);
+  } catch (error) {
+    if (sessionEnded(error)) return;
+    setStatus(status, error instanceof ApiError ? error.message : `The announcement was not deleted: ${error.message}`, 'error');
+  }
+}
+
 // ---------- wiring ----------
 
 function wire() {
@@ -1560,6 +1792,9 @@ function wire() {
         panel.hidden = panel.id !== `panel-${tab.dataset.panel}`;
       });
       if (tab.dataset.panel === 'videos') renderVideoPreview();
+      if (tab.dataset.panel === 'announcements') renderAnnouncements();
+      // On a phone the tab strip scrolls sideways; bring the chosen tab into view.
+      if (tab.scrollIntoView) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
   });
 
@@ -1587,6 +1822,27 @@ function wire() {
   videoDrop.addEventListener('drop', event => {
     const file = event.dataTransfer?.files?.[0];
     if (file) loadVideoFile(file);
+  });
+
+  $('studio-announcement-form').addEventListener('submit', saveAnnouncement);
+
+  const announcementInput = $('studio-announcement-file');
+  announcementInput.addEventListener('change', () => {
+    loadAnnouncementFile(announcementInput.files && announcementInput.files[0]);
+  });
+
+  const announcementDrop = $('studio-announcement-drop');
+  ['dragenter', 'dragover'].forEach(type => announcementDrop.addEventListener(type, event => {
+    event.preventDefault();
+    announcementDrop.classList.add('is-over');
+  }));
+  ['dragleave', 'drop'].forEach(type => announcementDrop.addEventListener(type, event => {
+    event.preventDefault();
+    announcementDrop.classList.remove('is-over');
+  }));
+  announcementDrop.addEventListener('drop', event => {
+    const file = event.dataTransfer?.files?.[0];
+    if (file) loadAnnouncementFile(file);
   });
 
   const fileInput = $('studio-photo-file');

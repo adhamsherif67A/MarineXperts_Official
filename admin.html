@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=65">
+  <link rel="stylesheet" href="styles.css?v=66">
   <link rel="stylesheet" href="assets/admin.css">
   <link rel="icon" href="assets/pwa-icon-192.png" type="image/png">
 </head>
@@ -66,6 +66,7 @@
           <button class="studio-tab" type="button" data-panel="header">Header</button>
           <button class="studio-tab" type="button" data-panel="photos">Photos</button>
           <button class="studio-tab" type="button" data-panel="videos">Videos</button>
+          <button class="studio-tab" type="button" data-panel="announcements">Announcements</button>
         </nav>
 
         <section class="studio-panel" id="panel-content">
@@ -239,6 +240,48 @@
                 <div><dt>Length</dt><dd id="studio-fact-video-length">—</dd></div>
                 <div><dt>File size</dt><dd id="studio-fact-video-bytes">—</dd></div>
               </dl>
+            </div>
+          </div>
+        </section>
+
+        <section class="studio-panel" id="panel-announcements" hidden>
+          <div class="studio-panel-head">
+            <div>
+              <p class="studio-eyebrow">Members</p>
+              <h2>Announcements</h2>
+              <p class="studio-hint">Anything published here appears in the members portal, newest first. Attach a photo, a video, a letter (PDF or Word) or any other file. Publishing saves the attachment into the site's assets folder and updates <code>assets/announcements.json</code> in the same commit.</p>
+            </div>
+          </div>
+
+          <div class="studio-photo-grid">
+            <form class="studio-card" id="studio-announcement-form">
+              <label class="studio-label" for="studio-announcement-title">Title</label>
+              <input class="studio-input" id="studio-announcement-title" type="text" placeholder="Workshop photos from ILS are up" autocomplete="off">
+
+              <label class="studio-label" for="studio-announcement-body">Message</label>
+              <textarea class="studio-input studio-textarea" id="studio-announcement-body" rows="7" placeholder="Write the announcement the members will read."></textarea>
+
+              <label class="studio-label" for="studio-announcement-file">Attachment <span class="studio-optional">optional</span></label>
+              <label class="studio-drop" id="studio-announcement-drop">
+                <input id="studio-announcement-file" type="file" accept="image/*,.heic,.heif,video/mp4,video/webm,.pdf,.doc,.docx,.rtf,.txt,.ppt,.pptx,.xls,.xlsx,.csv,.zip">
+                <span class="studio-drop-icon" aria-hidden="true">+</span>
+                <strong>Drop a photo, video, letter or file</strong>
+                <small>Photos are resized to webp, up to 1600px wide. A video is saved as mp4 or webm, up to 30 MB. A letter or any other file is saved as it is, up to 20 MB.</small>
+              </label>
+              <p class="studio-hint" id="studio-announcement-file-note">Nothing attached yet.</p>
+
+              <label class="studio-label" for="studio-announcement-caption">Caption <span class="studio-optional">optional</span></label>
+              <input class="studio-input" id="studio-announcement-caption" type="text" placeholder="e.g. Workshop at ILS, 3 December" autocomplete="off">
+              <p class="studio-hint">The caption sits under the photo or video, or beside the file name. A photo without one shows the announcement title instead.</p>
+
+              <button class="studio-button" type="submit" id="studio-announcement-submit">Publish announcement</button>
+              <p class="studio-status" id="studio-announcement-status" role="status" aria-live="polite"></p>
+            </form>
+
+            <div class="studio-card">
+              <p class="studio-label">Published</p>
+              <p class="studio-hint" id="studio-announcement-count">Loading…</p>
+              <div class="studio-announcement-list" id="studio-announcement-list"></div>
             </div>
           </div>
         </section>

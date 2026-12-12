@@ -1,3 +1,13 @@
+import {
+  ANNOUNCEMENTS_PATH,
+  ANNOUNCEMENT_LIMITS,
+  announcementKind,
+  announcementAssetPath,
+  normalizeAnnouncements,
+  announcementJson,
+  newAnnouncementId
+} from '../assets/site-content-core.mjs';
+
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -600,4 +610,58 @@ test('a card holds its own photos, up to eleven', () => {
   assert.equal(readCardGalleries(removed.html, 'ils-cards')[1].photos.length, 2);
   assert.equal(removeCardPhoto(withTwo, 'ils-cards', 1, 9).changed, false);
   assert.equal(readCardGalleries(start, 'nope-cards').length, 0);
+});
+
+
+test('announcements: a photo, a video, a letter and a file are told apart', () => {
+  assert.equal(announcementKind({ name: 'IMG_4021.HEIC', type: '' }), 'photo');
+  assert.equal(announcementKind({ name: 'shot.jpg', type: 'image/jpeg' }), 'photo');
+  assert.equal(announcementKind({ name: 'reel.mp4', type: 'video/mp4' }), 'video');
+  assert.equal(announcementKind({ name: 'letter.pdf', type: 'application/pdf' }), 'letter');
+  assert.equal(announcementKind({ name: 'report.docx', type: '' }), 'letter');
+  assert.equal(announcementKind({ name: 'bundle.zip', type: 'application/zip' }), 'file');
+  assert.equal(announcementKind(null), 'file');
+});
+
+test('announcements: the saved path is readable and never overwrites another file', () => {
+  assert.equal(announcementAssetPath('Workshop photos from ILS!', 'x.webp', 'webp', []), 'assets/announcement-workshop-photos-from-ils.webp');
+  assert.equal(
+    announcementAssetPath('Workshop photos from ILS!', 'x.webp', 'webp', ['assets/announcement-workshop-photos-from-ils.webp']),
+    'assets/announcement-workshop-photos-from-ils-2.webp'
+  );
+  // A title with nothing usable falls back to the file name, then to a plain word.
+  assert.equal(announcementAssetPath('!!!', 'Team photo.pdf', 'pdf', []), 'assets/announcement-team-photo.pdf');
+  assert.equal(announcementAssetPath('', '', '', []), 'assets/announcement-announcement.bin');
+});
+
+test('announcements: the file is rebuilt into a shape the members page can trust', () => {
+  const messy = [
+    { id: 'b', title: 'Second', body: 'body', date: '2026-12-02T10:00:00.000Z', media: [{ type: 'photo', path: 'assets/b.webp' }] },
+    { id: 'a', title: 'Newer', body: 'body', date: '2026-12-09T10:00:00.000Z', media: [{ type: 'nonsense', path: 'assets/a.pdf', caption: 'Letter' }, { path: '' }] },
+    { id: 'c', title: '   ', body: 'no title' },
+    null,
+    'nope'
+  ];
+  const clean = normalizeAnnouncements(messy);
+  assert.deepEqual(clean.map(item => item.title), ['Newer', 'Second']);
+  assert.deepEqual(clean[0].media.map(item => item.type), ['file']);
+  assert.equal(clean[0].media[0].caption, 'Letter');
+  assert.equal(clean[0].media[0].name, 'a.pdf');
+  assert.equal(clean[0].notifiedAt, null);
+  assert.equal(clean[1].media.length, 1);
+
+  assert.deepEqual(normalizeAnnouncements(null), []);
+  assert.deepEqual(normalizeAnnouncements({ announcements: [{ title: 'Wrapped', date: '2026-12-01' }] }).map(item => item.title), ['Wrapped']);
+
+  const json = announcementJson(clean);
+  assert.ok(json.endsWith('\n'));
+  assert.deepEqual(normalizeAnnouncements(JSON.parse(json)).map(item => item.title), ['Newer', 'Second']);
+  assert.equal(ANNOUNCEMENTS_PATH, 'assets/announcements.json');
+  assert.ok(ANNOUNCEMENT_LIMITS.videoBytes > ANNOUNCEMENT_LIMITS.fileBytes);
+});
+
+test('announcements: ids stay unique enough for a list', () => {
+  const ids = new Set(Array.from({ length: 200 }, () => newAnnouncementId()));
+  assert.equal(ids.size, 200);
+  assert.match(newAnnouncementId(0), /^ann-0-/);
 });

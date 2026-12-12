@@ -1054,3 +1054,95 @@ export function setHeroMedia(html, spec = {}) {
   const openTag = source.slice(tagStart, openEnd);
   return { html: source.slice(0, tagStart) + openTag + markup + source.slice(closeStart), changed: true };
 }
+
+// ---------- announcements ----------
+
+// The member feed lives in one JSON file the studio writes. Keeping it as a
+// plain array means the email step in stage 2 only has to look at entries it has
+// not sent yet, and the members list stays a separate file.
+export const ANNOUNCEMENTS_PATH = 'assets/announcements.json';
+
+export const ANNOUNCEMENT_LIMITS = {
+  imageWidth: 1600,
+  imageQuality: 0.86,
+  videoBytes: 30 * 1024 * 1024,
+  fileBytes: 20 * 1024 * 1024
+};
+
+// "Letters" are the written ones: a PDF or a Word file. Anything else that is
+// not a photo or a video is a plain file.
+export const LETTER_EXTENSIONS = ['pdf', 'doc', 'docx', 'rtf', 'txt'];
+
+const MEDIA_TYPES = ['photo', 'video', 'letter', 'file'];
+const IMAGE_NAME = /\.(jpe?g|png|webp|heic|heif|avif|gif|bmp|tiff?)$/i;
+const VIDEO_NAME = /\.(mp4|webm|mov|m4v)$/i;
+
+export function announcementKind(file) {
+  if (!file) return 'file';
+  const type = String(file.type || '').toLowerCase();
+  const name = String(file.name || '');
+  if (type.startsWith('image/') || IMAGE_NAME.test(name)) return 'photo';
+  if (type.startsWith('video/') || VIDEO_NAME.test(name)) return 'video';
+  const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+  if (type === 'application/pdf' || LETTER_EXTENSIONS.includes(ext)) return 'letter';
+  return 'file';
+}
+
+export function fileExtension(file, fallback = 'bin') {
+  const match = String((file && file.name) || '').match(/\.([a-z0-9]{1,8})$/i);
+  return match ? match[1].toLowerCase() : fallback;
+}
+
+// One file per announcement, named after its title, so the assets folder stays
+// readable and two posts with the same title never overwrite each other.
+export function announcementAssetPath(title, fileName, ext, existingPaths = []) {
+  const suffix = String(ext || '').replace(/^\./, '').toLowerCase() || 'bin';
+  const base = slugify(title) || slugify(String(fileName || '').replace(/\.[^.]+$/, '')) || 'announcement';
+  const taken = new Set(existingPaths.map(item => String(item).toLowerCase()));
+  let candidate = `assets/announcement-${base}.${suffix}`;
+  let counter = 2;
+  while (taken.has(candidate.toLowerCase())) {
+    candidate = `assets/announcement-${base}-${counter}.${suffix}`;
+    counter += 1;
+  }
+  return candidate;
+}
+
+// A broken or half-written file must never take the members page down, so every
+// entry is rebuilt from the fields the page can actually use.
+export function normalizeAnnouncements(data) {
+  const list = Array.isArray(data)
+    ? data
+    : (data && Array.isArray(data.announcements) ? data.announcements : []);
+  return list
+    .filter(item => item && typeof item === 'object')
+    .map(item => ({
+      id: String(item.id || ''),
+      title: String(item.title || '').trim(),
+      body: String(item.body || ''),
+      date: String(item.date || ''),
+      media: (Array.isArray(item.media) ? item.media : [])
+        .filter(media => media && media.path)
+        .map(media => ({
+          type: MEDIA_TYPES.includes(media.type) ? media.type : 'file',
+          path: String(media.path),
+          caption: String(media.caption || ''),
+          name: String(media.name || String(media.path).split('/').pop()),
+          ...(media.bytes ? { bytes: Number(media.bytes) } : {}),
+          ...(media.mime ? { mime: String(media.mime) } : {})
+        })),
+      notifiedAt: item.notifiedAt || null
+    }))
+    .filter(item => item.title)
+    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+}
+
+export function announcementJson(list) {
+  return `${JSON.stringify(normalizeAnnouncements(list), null, 2)}\n`;
+}
+
+export function newAnnouncementId(now = Date.now()) {
+  const stamp = Number(now).toString(36);
+  const salt = Math.random().toString(36).slice(2, 6);
+  return `ann-${stamp}-${salt}`;
+}

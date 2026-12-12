@@ -1,12 +1,14 @@
-const CACHE_NAME = 'marinexperts-site-v65';
+const CACHE_NAME = 'marinexperts-site-v66';
 const CORE_FILES = [
   './',
   './index.html',
   './schools.html',
   './behind-the-waves.html',
   './portal.html',
+  './members.html',
   './styles.css',
   './app.js',
+  './assets/members.js',
   './assets/site-content.js',
   './assets/site-nav.js',
   './assets/site-content-core.mjs',
@@ -57,8 +59,10 @@ self.addEventListener('fetch', event => {
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (/\.mp4$/i.test(url.pathname)) return;
-  // Saved site content is edited from the board studio; always read it fresh.
+  // Saved site content and the member announcements are edited from the board
+  // studio; always read them fresh.
   if (/site-content\.json$/i.test(url.pathname)) return;
+  if (/announcements\.json$/i.test(url.pathname)) return;
   // The home page previews read the gallery pages fresh, so a photo saved in the
   // studio shows up there without waiting for a new cache.
   if (url.searchParams.has('fresh')) return;
