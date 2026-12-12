@@ -108,26 +108,37 @@ function handleCredential(response) {
 // Google Forms is the public surface for subscriptions: it answers a stranger's
 // browser where an anonymous Apps Script web app did not. The signed-in address
 // is prefilled, so one tap submits it.
-// Remembers, per browser, that this address already opened the sign-up form, so
-// the button does not ask the same person again. The sheet is the real record;
-// duplicates there are ignored, so this only spares them the nagging.
-const NOTIFY_SEEN_KEY = 'mx-notify-opened:';
+// Per-browser memory of the sign-up: "pending" once the form is opened, and
+// "registered" when they come back to the page after submitting it. The sheet is
+// the real record; this only decides what the card says to that person.
+const NOTIFY_STATE_KEY = 'mx-notify:';
 
-function notifyAlreadyOpened(email) {
+function notifyState(email) {
+  const key = NOTIFY_STATE_KEY + String(email || '').toLowerCase();
   try {
-    return sessionStorage.getItem(NOTIFY_SEEN_KEY + String(email || '').toLowerCase()) === '1'
-      || localStorage.getItem(NOTIFY_SEEN_KEY + String(email || '').toLowerCase()) === '1';
+    return localStorage.getItem(key) || sessionStorage.getItem(key) || '';
   } catch (error) {
-    return false;
+    return '';
   }
 }
 
-function markNotifyOpened(email) {
+function setNotifyState(email, value) {
+  const key = NOTIFY_STATE_KEY + String(email || '').toLowerCase();
   try {
-    localStorage.setItem(NOTIFY_SEEN_KEY + String(email || '').toLowerCase(), '1');
+    localStorage.setItem(key, value);
+    sessionStorage.setItem(key, value);
   } catch (error) {
     // Private mode: they will simply see the button again.
   }
+}
+
+// Coming back to this tab after the form opened means they have seen the form.
+// If they submitted it, Google has already told them so on its own page.
+function settleNotifyState() {
+  if (!state.member) return;
+  if (notifyState(state.member.email) !== 'pending') return;
+  setNotifyState(state.member.email, 'registered');
+  renderGate();
 }
 
 function notifyFormUrl(email) {
@@ -163,7 +174,9 @@ function gateMarkup() {
       title: `Welcome back, ${state.member.name.split(' ')[0] || 'member'}`,
       body: state.member.email,
       note: 'Signed in with Google. Any Google account can open the board announcements, so treat this space as team-only rather than secret.'
-        + (NOTIFY_FORM ? ' Ask for email updates below and you will hear about every new post.' : ''),
+        + (NOTIFY_FORM && notifyState(state.member.email) !== 'registered'
+            ? ' Ask for email updates below and you will hear about every new post.'
+            : ''),
       signedIn: true
     };
   }
@@ -203,10 +216,11 @@ function renderGate(message = '') {
     button.addEventListener('click', signOut);
     row.append(button);
     if (NOTIFY_FORM) {
-      if (notifyAlreadyOpened(state.member.email)) {
+      const mark = notifyState(state.member.email);
+      if (mark === 'registered') {
         const done = document.createElement('span');
         done.className = 'member-notify member-notify-done';
-        done.textContent = 'Sign-up opened for this email. If you submitted it, you are on the list already.';
+        done.textContent = 'You are registered. A welcome email is on its way.';
         row.append(done);
       } else {
         const notify = document.createElement('a');
@@ -216,8 +230,7 @@ function renderGate(message = '') {
         notify.rel = 'noopener';
         notify.textContent = 'Get an email when the board posts';
         notify.addEventListener('click', () => {
-          markNotifyOpened(state.member.email);
-          window.setTimeout(() => renderGate(), 400);
+          setNotifyState(state.member.email, 'pending');
         });
         row.append(notify);
       }
@@ -456,6 +469,10 @@ async function start() {
   renderGate();
   loadAnnouncements();
   if (elements.refresh) elements.refresh.addEventListener('click', loadAnnouncements);
+  window.addEventListener('focus', settleNotifyState);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') settleNotifyState();
+  });
 }
 
 if (document.readyState === 'loading') {
