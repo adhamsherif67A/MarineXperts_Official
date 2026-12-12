@@ -526,28 +526,32 @@ test('the teaser tiles are the four the page shows', () => {
 });
 
 test('the schools hero takes a photo, an mp4 or a YouTube link', () => {
-  const html = '<section class="subhero"><h1>The next wave</h1><p>Copy.</p><div class="school-orbit" data-hero-orbit></div></section>';
+  const html = '<section class="subhero"><div class="subhero-media" data-hero-media aria-hidden="true"></div><h1>The next wave</h1><p>Copy.</p></section>';
 
   const photo = setHeroMedia(html, { kind: 'photo', path: 'assets/photo-hero.webp', alt: 'Students at a school' });
   assert.equal(photo.changed, true);
-  assert.match(photo.html, /<div class="school-orbit has-media" data-hero-orbit><div class="orbit-media"><img class="orbit-photo" src="assets\/photo-hero\.webp" alt="Students at a school" loading="lazy"><\/div><\/div>/);
+  assert.match(photo.html, /<div class="subhero-media" data-hero-media aria-hidden="true"><img class="subhero-background-photo" src="assets\/photo-hero\.webp" alt="" loading="lazy"><\/div>/);
 
   const video = setHeroMedia(html, { kind: 'file', path: 'assets/hero-clip.mp4', alt: 'Workshop clip' });
-  assert.match(video.html, /<video class="orbit-video" autoplay muted loop playsinline preload="metadata" aria-label="Workshop clip"><source src="assets\/hero-clip\.mp4" type="video\/mp4">/);
+  assert.match(video.html, /<video class="subhero-background-video" autoplay muted loop playsinline preload="metadata" aria-label="Workshop clip"><source src="assets\/hero-clip\.mp4" type="video\/mp4">/);
 
   const link = setHeroMedia(html, { kind: 'youtube', youtubeId: 'dQw4w9WgXcQ', alt: 'Team video' });
-  assert.match(link.html, /<iframe class="orbit-frame" src="https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/);
+  assert.match(link.html, /<iframe class="subhero-background-video subhero-background-youtube" src="https:\/\/www\.youtube\.com\/embed\/dQw4w9WgXcQ\?/);
 
   const again = setHeroMedia(photo.html, { kind: 'photo', path: 'assets/photo-hero-2.webp' });
-  assert.equal((again.html.match(/has-media/g) || []).length, 1, 'the class is not repeated');
-  assert.equal((again.html.match(/orbit-media/g) || []).length, 1, 'one media block at a time');
+  assert.equal((again.html.match(/subhero-media/g) || []).length, 1, 'one media slot at a time');
+  assert.equal((again.html.match(/subhero-background-photo/g) || []).length, 1, 'one background at a time');
   assert.match(again.html, /photo-hero-2/);
 
   const nothing = setHeroMedia(html, {});
   assert.equal(nothing.changed, false);
   assert.match(nothing.reason, /photo, an mp4 or a YouTube link/);
 
-  const missing = setHeroMedia('<section class="subhero"></section>', { kind: 'photo', path: 'x.webp' });
+  const legacy = setHeroMedia('<section class="subhero"><h1>An older page</h1></section>', { kind: 'file', path: 'assets/clip.mp4' });
+  assert.equal(legacy.changed, true);
+  assert.match(legacy.html, /^<section class="subhero"><div class="subhero-media" data-hero-media aria-hidden="true"><video class="subhero-background-video"/);
+
+  const missing = setHeroMedia('<section class="hero"></section>', { kind: 'photo', path: 'x.webp' });
   assert.equal(missing.changed, false);
   assert.match(missing.reason, /not found/);
 });

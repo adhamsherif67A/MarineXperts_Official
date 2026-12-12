@@ -354,3 +354,19 @@ body.lightbox-open{overflow:hidden}
    section and its photo spilled onto the cream block below, over the text.
    Size it against the hero so the circle always fits inside it. */
 @media(min-width:641px){.subhero .school-orbit{height:86%;width:auto;aspect-ratio:1;top:7%}}
+
+/* The schools hero plays its video full-bleed behind the heading, the way the
+   home page hero does. The wrapper is the media slot the studio fills, so it
+   stays in the markup and disappears only while it is empty. */
+.subhero-media{position:absolute;z-index:0;inset:0;overflow:hidden;pointer-events:none}
+.subhero-media:empty{display:none}
+.subhero-background-video,.subhero-background-photo{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center center;border:0;background:transparent;filter:brightness(.86) saturate(.86)}
+.subhero-media:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(5,20,34,.95) 0%,rgba(5,20,34,.88) 34%,rgba(5,20,34,.56) 66%,rgba(5,20,34,.22) 100%),linear-gradient(0deg,rgba(5,20,34,.5),transparent 40%,rgba(5,20,34,.16))}
+.subhero>.section-kicker,.subhero>h1,.subhero>p{position:relative;z-index:1}
+/* A YouTube hero fills the section the way the home page one does, instead of
+   letterboxing inside it. */
+.subhero-background-youtube{inset:auto;top:50%;left:50%;width:100vw;height:56.25vw;min-width:177.78vh;min-height:100%;transform:translate(-50%,-50%)}
+@media(max-width:640px){
+  .subhero-media:after{background:linear-gradient(180deg,rgba(5,20,34,.64) 0%,rgba(5,20,34,.5) 28%,rgba(5,20,34,.82) 62%,rgba(5,20,34,.96) 100%),linear-gradient(90deg,rgba(5,20,34,.46),rgba(5,20,34,.14))}
+  .subhero-background-video,.subhero-background-photo{filter:brightness(.82) saturate(.88)}
+}

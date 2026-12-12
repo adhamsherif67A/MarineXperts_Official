@@ -588,7 +588,7 @@ function renderPhotoForm() {
   heroGroup.label = 'Schools page';
   const heroOption = document.createElement('option');
   heroOption.value = 'hero:schools';
-  heroOption.textContent = 'Hero photo · the circle beside the heading';
+  heroOption.textContent = 'Hero photo · behind the heading on the schools page';
   heroGroup.append(heroOption);
   placeSelect.append(heroGroup);
 

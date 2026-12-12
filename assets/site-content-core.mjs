@@ -1011,38 +1011,46 @@ export function replaceCommunityTile(html, key, { path, alt }) {
 
 // ---------- schools page hero ----------
 
+// The schools hero media is a full-bleed background behind the heading, the way
+// the home page hero works: a video, a YouTube embed or a photo that fills the
+// section, with the kicker, heading and copy drawn on top of it.
 function heroMediaMarkup(spec = {}) {
   const label = escapeAttribute(spec.alt || 'MarineXperts');
   if (spec.kind === 'youtube') {
     if (!spec.youtubeId) return null;
-    return `<div class="orbit-media"><iframe class="orbit-frame" src="${escapeAttribute(youtubeEmbedUrl(spec.youtubeId))}" title="${label}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+    return `<iframe class="subhero-background-video subhero-background-youtube" src="${escapeAttribute(youtubeEmbedUrl(spec.youtubeId))}" title="${label}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
   }
   if (spec.kind === 'file') {
     if (!spec.path) return null;
-    return `<div class="orbit-media"><video class="orbit-video" autoplay muted loop playsinline preload="metadata" aria-label="${label}"><source src="${escapeAttribute(spec.path)}" type="video/mp4"></video></div>`;
+    return `<video class="subhero-background-video" autoplay muted loop playsinline preload="metadata" aria-label="${label}"><source src="${escapeAttribute(spec.path)}" type="video/mp4"></video>`;
   }
   if (!spec.path) return null;
-  return `<div class="orbit-media"><img class="orbit-photo" src="${escapeAttribute(spec.path)}" alt="${label}" loading="lazy"></div>`;
+  return `<img class="subhero-background-photo" src="${escapeAttribute(spec.path)}" alt="" loading="lazy">`;
 }
 
-// The photo or video that sits inside the circle beside the schools heading.
-// The circle itself stays, so the orbit still reads as it does.
+// The media slot stays in schools.html even when it is empty, so the studio can
+// fill it and the page falls back to its plain gradient until it does.
 export function setHeroMedia(html, spec = {}) {
   const source = String(html || '');
-  const marker = 'data-hero-orbit';
+  const markup = heroMediaMarkup(spec);
+  if (!markup) return { html: source, changed: false, reason: 'Give a photo, an mp4 or a YouTube link first.' };
+  const marker = 'data-hero-media';
   const at = source.indexOf(marker);
-  if (at === -1) return { html: source, changed: false, reason: 'The schools page hero circle was not found in schools.html.' };
+  if (at === -1) {
+    // A page built before the video hero: drop the slot in as the first thing
+    // inside the schools hero rather than failing.
+    const section = source.indexOf('<section class="subhero"');
+    if (section === -1) return { html: source, changed: false, reason: 'The schools page hero was not found in schools.html.' };
+    const sectionOpen = source.indexOf('>', section) + 1;
+    const slot = `<div class="subhero-media" data-hero-media aria-hidden="true">${markup}</div>`;
+    return { html: source.slice(0, sectionOpen) + slot + source.slice(sectionOpen), changed: true };
+  }
   const tagStart = source.lastIndexOf('<div', at);
   const openEnd = source.indexOf('>', at) + 1;
   const closeStart = source.indexOf('</div>', openEnd);
   if (tagStart === -1 || openEnd <= 0 || closeStart === -1) {
-    return { html: source, changed: false, reason: 'The schools page hero circle is malformed.' };
+    return { html: source, changed: false, reason: 'The schools page hero media is malformed.' };
   }
-  const markup = heroMediaMarkup(spec);
-  if (!markup) return { html: source, changed: false, reason: 'Give a photo, an mp4 or a YouTube link first.' };
   const openTag = source.slice(tagStart, openEnd);
-  const newOpen = /has-media/.test(openTag)
-    ? openTag
-    : openTag.replace(/class="([^"]*)"/, (match, classes) => `class="${classes} has-media"`);
-  return { html: source.slice(0, tagStart) + newOpen + markup + source.slice(closeStart), changed: true };
+  return { html: source.slice(0, tagStart) + openTag + markup + source.slice(closeStart), changed: true };
 }
