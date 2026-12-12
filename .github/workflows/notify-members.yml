@@ -1,0 +1,194 @@
+name: Notify members
+
+# Emails the members list when the studio publishes an announcement.
+# The site itself is published by the normal Pages build; this job only sends
+# mail, and it is written so a mail problem can never take the site down.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/announcements.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify-members
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo with one commit of history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Email the members about anything new
+        # A failed email must not mark the deploy red, so this step never fails
+        # the job. The reason is printed in the log instead.
+        continue-on-error: true
+        env:
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SITE_URL: https://adhamsherif67a.github.io
+          MAIL_FROM: adhamshabban577@gmail.com
+          MAIL_FROM_NAME: MarineXperts
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import smtplib
+          import subprocess
+          import sys
+          from email.message import EmailMessage
+          from email.utils import formataddr, formatdate
+          from datetime import datetime, timezone
+
+          ANNOUNCEMENTS = "assets/announcements.json"
+          MEMBERS = "assets/members.json"
+
+
+          def read_current(path):
+              try:
+                  with open(path, encoding="utf-8") as handle:
+                      return json.load(handle)
+              except FileNotFoundError:
+                  print(f"{path} is missing, nothing to do")
+                  return None
+              except json.JSONDecodeError as error:
+                  print(f"{path} is not valid JSON: {error}")
+                  return None
+
+
+          def read_previous(path):
+              """The same file one commit back, or None on the first commit."""
+              try:
+                  raw = subprocess.run(
+                      ["git", "show", f"HEAD^:{path}"],
+                      check=True,
+                      capture_output=True,
+                      text=True,
+                  ).stdout
+              except subprocess.CalledProcessError:
+                  return None
+              try:
+                  return json.loads(raw)
+              except json.JSONDecodeError:
+                  return None
+
+
+          def entries(data):
+              if isinstance(data, list):
+                  return [item for item in data if isinstance(item, dict)]
+              if isinstance(data, dict) and isinstance(data.get("announcements"), list):
+                  return [item for item in data["announcements"] if isinstance(item, dict)]
+              return []
+
+
+          def recipients(data):
+              if isinstance(data, list):
+                  items = data
+              elif isinstance(data, dict):
+                  items = data.get("members") or []
+              else:
+                  items = []
+              addresses = []
+              for item in items:
+                  email = item if isinstance(item, str) else (item or {}).get("email", "")
+                  email = str(email).strip()
+                  if email and email not in addresses:
+                      addresses.append(email)
+              return addresses
+
+
+          def pretty_date(value):
+              try:
+                  return datetime.fromisoformat(str(value).replace("Z", "+00:00")).strftime("%-d %B %Y")
+              except (ValueError, TypeError):
+                  return str(value or "")
+
+
+          def compose(entry, site_url):
+              title = (entry.get("title") or "New announcement").strip()
+              body = (entry.get("body") or "").strip()
+              when = pretty_date(entry.get("date"))
+
+              lines = [title, ""]
+              if when:
+                  lines += [when, ""]
+              if body:
+                  lines += [body, ""]
+
+              media = entry.get("media") or []
+              files = [item for item in media if isinstance(item, dict) and item.get("path")]
+              if files:
+                  lines.append("Attached to the post:")
+                  for item in files:
+                      name = item.get("name") or item["path"].split("/")[-1]
+                      kind = item.get("type") or "file"
+                      lines.append(f"- {name} ({kind}) {site_url.rstrip('/')}/{item['path'].lstrip('/')}")
+                  lines.append("")
+
+              lines += [
+                  f"Read it in the members portal: {site_url.rstrip('/')}/members.html",
+                  "",
+                  "MarineXperts - The Next Wave",
+                  "You get this because you are on the members list. Reply to the board to come off it.",
+              ]
+              return title, "\n".join(lines)
+
+
+          def main():
+              password = os.environ.get("GMAIL_APP_PASSWORD", "").strip()
+              site_url = os.environ.get("SITE_URL", "").strip() or "https://adhamsherif67a.github.io"
+              mail_from = os.environ.get("MAIL_FROM", "").strip()
+              mail_from_name = os.environ.get("MAIL_FROM_NAME", "MarineXperts").strip()
+
+              current = read_current(ANNOUNCEMENTS)
+              if current is None:
+                  return 0
+
+              previous = read_previous(ANNOUNCEMENTS)
+              old_ids = {str(item.get("id", "")) for item in entries(previous)}
+              new_items = [item for item in entries(current) if str(item.get("id", "")) not in old_ids]
+
+              if not new_items:
+                  print("No new announcements, nothing to send")
+                  return 0
+
+              people = recipients(read_current(MEMBERS) or [])
+              if not people:
+                  print("The members list is empty, nothing to send")
+                  return 0
+
+              if not password:
+                  print("GMAIL_APP_PASSWORD is not set, skipping the email step")
+                  print(f"{len(new_items)} announcement(s) went out without a notification")
+                  return 0
+
+              try:
+                  with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
+                      server.login(mail_from, password)
+                      for entry in new_items:
+                          title, text = compose(entry, site_url)
+                          for address in people:
+                              message = EmailMessage()
+                              message["From"] = formataddr((mail_from_name, mail_from))
+                              message["To"] = address
+                              message["Subject"] = f"{mail_from_name}: {title}"
+                              message["Date"] = formatdate(localtime=True)
+                              message.set_content(text)
+                              server.send_message(message)
+                              print(f"Sent '{title}' to {address}")
+              except (smtplib.SMTPException, OSError) as error:
+                  print(f"Emailing stopped: {error}")
+                  return 0
+
+              return 0
+
+
+          sys.exit(main())
+          PY
