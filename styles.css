@@ -450,3 +450,8 @@ body.lightbox-open{overflow:hidden}
 .member-notify:hover,.member-notify:focus-visible{background:rgba(224,195,145,.14);color:#f2dcb4}
 
 .member-notify-done{border-color:rgba(224,195,145,.22);background:none;color:rgba(242,220,180,.62);cursor:default}
+
+/* The sign-up form, embedded in the card so nobody has to leave the page. */
+.member-notify-panel{margin-top:1rem;border:1px solid rgba(224,195,145,.25);border-radius:16px;overflow:hidden;background:#fff}
+.member-notify-frame{display:block;width:100%;height:640px;border:0}
+@media (max-width:640px){.member-notify-frame{height:720px}}

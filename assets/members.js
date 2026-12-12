@@ -141,10 +141,11 @@ function settleNotifyState() {
   renderGate();
 }
 
-function notifyFormUrl(email) {
+function notifyFormUrl(email, embedded) {
   if (!NOTIFY_FORM) return '';
   const base = NOTIFY_FORM + (NOTIFY_FORM.indexOf('?') === -1 ? '?' : '&');
-  return `${base}usp=pp_url&${NOTIFY_ENTRY}=${encodeURIComponent(email || '')}`;
+  const embed = embedded ? 'embedded=true&' : '';
+  return `${base}${embed}usp=pp_url&${NOTIFY_ENTRY}=${encodeURIComponent(email || '')}`;
 }
 
 function signOut() {
@@ -189,6 +190,37 @@ function gateMarkup() {
   };
 }
 
+// The form opens inside the card, so a member never leaves the page and never
+// has to find their way back. The first load is the form; a second load in the
+// same frame means they submitted it and Google swapped in the confirmation.
+function openNotifyForm() {
+  if (!elements.gate || !state.member) return;
+  setNotifyState(state.member.email, 'pending');
+  const existing = elements.gate.querySelector('.member-notify-panel');
+  if (existing) {
+    existing.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  const panel = document.createElement('div');
+  panel.className = 'member-notify-panel';
+  const frame = document.createElement('iframe');
+  frame.className = 'member-notify-frame';
+  frame.title = 'MarineXperts email sign-up';
+  frame.loading = 'lazy';
+  frame.referrerPolicy = 'no-referrer';
+  frame.src = notifyFormUrl(state.member.email, true);
+  let loads = 0;
+  frame.addEventListener('load', () => {
+    loads += 1;
+    if (loads >= 2 && state.member) {
+      setNotifyState(state.member.email, 'registered');
+      window.setTimeout(() => renderGate(), 1200);
+    }
+  });
+  panel.append(frame);
+  elements.gate.append(panel);
+}
+
 function renderGate(message = '') {
   if (!elements.gate) return;
   const copy = gateMarkup();
@@ -216,22 +248,17 @@ function renderGate(message = '') {
     button.addEventListener('click', signOut);
     row.append(button);
     if (NOTIFY_FORM) {
-      const mark = notifyState(state.member.email);
-      if (mark === 'registered') {
+      if (notifyState(state.member.email) === 'registered') {
         const done = document.createElement('span');
         done.className = 'member-notify member-notify-done';
         done.textContent = 'You are registered. A welcome email is on its way.';
         row.append(done);
       } else {
-        const notify = document.createElement('a');
+        const notify = document.createElement('button');
+        notify.type = 'button';
         notify.className = 'member-notify';
-        notify.href = notifyFormUrl(state.member.email);
-        notify.target = '_blank';
-        notify.rel = 'noopener';
         notify.textContent = 'Get an email when the board posts';
-        notify.addEventListener('click', () => {
-          setNotifyState(state.member.email, 'pending');
-        });
+        notify.addEventListener('click', () => openNotifyForm());
         row.append(notify);
       }
     }
@@ -469,10 +496,6 @@ async function start() {
   renderGate();
   loadAnnouncements();
   if (elements.refresh) elements.refresh.addEventListener('click', loadAnnouncements);
-  window.addEventListener('focus', settleNotifyState);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') settleNotifyState();
-  });
 }
 
 if (document.readyState === 'loading') {
