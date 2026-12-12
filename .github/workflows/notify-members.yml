@@ -1,6 +1,7 @@
 name: Notify members
 
-# Emails the members list when the studio publishes an announcement.
+# Emails the notification recipients when the studio publishes an announcement.
+# The recipient list lives in the NOTIFY_RECIPIENTS secret, never in the repo.
 # The site itself is published by the normal Pages build; this job only sends
 # mail, and it is written so a mail problem can never take the site down.
 
@@ -33,6 +34,7 @@ jobs:
         continue-on-error: true
         env:
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NOTIFY_RECIPIENTS: ${{ secrets.NOTIFY_RECIPIENTS }}
           SITE_URL: https://adhamsherif67a.github.io
           MAIL_FROM: adhamshabban577@gmail.com
           MAIL_FROM_NAME: MarineXperts
@@ -48,7 +50,6 @@ jobs:
           from datetime import datetime, timezone
 
           ANNOUNCEMENTS = "assets/announcements.json"
-          MEMBERS = "assets/members.json"
 
 
           def read_current(path):
@@ -88,17 +89,12 @@ jobs:
               return []
 
 
-          def recipients(data):
-              if isinstance(data, list):
-                  items = data
-              elif isinstance(data, dict):
-                  items = data.get("members") or []
-              else:
-                  items = []
+          def recipients():
+              """The notification list comes from a repository secret, not the repo."""
+              raw = os.environ.get("NOTIFY_RECIPIENTS", "")
               addresses = []
-              for item in items:
-                  email = item if isinstance(item, str) else (item or {}).get("email", "")
-                  email = str(email).strip()
+              for part in raw.replace(";", ",").split(","):
+                  email = part.strip()
                   if email and email not in addresses:
                       addresses.append(email)
               return addresses
@@ -136,7 +132,7 @@ jobs:
                   f"Read it in the members portal: {site_url.rstrip('/')}/members.html",
                   "",
                   "MarineXperts - The Next Wave",
-                  "You get this because you are on the members list. Reply to the board to come off it.",
+                  "You get this because the board put you on the notification list. Reply to come off it.",
               ]
               return title, "\n".join(lines)
 
@@ -159,9 +155,9 @@ jobs:
                   print("No new announcements, nothing to send")
                   return 0
 
-              people = recipients(read_current(MEMBERS) or [])
+              people = recipients()
               if not people:
-                  print("The members list is empty, nothing to send")
+                  print("No notification recipients are configured, nothing to send")
                   return 0
 
               if not password:

@@ -9,7 +9,6 @@
 import { normalizeAnnouncements } from './site-content-core.mjs';
 
 const ANNOUNCEMENTS_PATH = 'assets/announcements.json';
-const MEMBERS_PATH = 'assets/members.json';
 const SESSION_KEY = 'mx-member-session';
 const NEW_FOR_DAYS = 7;
 
@@ -27,7 +26,6 @@ const elements = {
 const state = {
   announcements: [],
   members: [],
-  membersLoaded: false,
   member: null,
   loading: false,
   googleFailed: false
@@ -108,34 +106,6 @@ function signOut() {
     window.google.accounts.id.disableAutoSelect();
   }
   renderGate();
-}
-
-// ---------- members list ----------
-//
-// assets/members.json holds the emails the board has let in. This check runs in
-// the page, and anyone can read or skip a check that runs in the page, so it is
-// a convenience gate, not a lock. Only the server-side check in the
-// notification step (a GitHub Action holding the email service key) can really
-// keep someone out.
-async function loadMembers() {
-  try {
-    const response = await fetch(`${MEMBERS_PATH}?fresh=${Date.now()}`, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`members ${response.status}`);
-    const data = await response.json();
-    const list = Array.isArray(data) ? data : (Array.isArray(data.members) ? data.members : []);
-    state.members = list
-      .map(item => (typeof item === 'string' ? item : (item && item.email) || ''))
-      .map(email => String(email).trim().toLowerCase())
-      .filter(Boolean);
-    state.membersLoaded = true;
-  } catch (error) {
-    state.members = [];
-    state.membersLoaded = false;
-  }
-}
-
-function isListedMember(email) {
-  return state.members.includes(String(email || '').trim().toLowerCase());
 }
 
 // ---------- gate ----------
@@ -425,7 +395,6 @@ async function loadAnnouncements() {
 
 async function start() {
   state.member = readSession();
-  await loadMembers();
   renderGate();
   loadAnnouncements();
   if (elements.refresh) elements.refresh.addEventListener('click', loadAnnouncements);
