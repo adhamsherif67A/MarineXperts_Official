@@ -297,6 +297,13 @@ section[id]{scroll-margin-top:92px}
 /* A photo card in the same mosaic: the picture fills the frame instead of
    letterboxing like a video, and a caption sits where the mosaic labels sit. */
 .behind-waves-mosaic .gallery-media.behind-photo-media{object-fit:cover}
+/* Photos dropped into a Behind the Waves video card. The frame carries its own
+   backdrop and mosaic photos sit at z-index -2, so a photo added to a video card
+   was painted behind the card and never showed. Lift the photo above the frame
+   and drop the backdrop once the card holds photos. */
+.behind-waves-mosaic .behind-video-card.mosaic-has-photo .behind-video-frame{background:transparent}
+.behind-waves-mosaic .behind-video-card img.mosaic-photo{inset:8px;z-index:1;width:auto;height:auto;border-radius:12px}
+@media(max-width:640px){.behind-waves-mosaic .behind-video-card img.mosaic-photo{inset:6px;border-radius:9px}}
 .behind-waves-mosaic .behind-photo-label{position:absolute;left:14px;right:14px;bottom:12px;z-index:2;color:#f4f2ec;font:600 12px var(--display);letter-spacing:-.02em;text-shadow:0 1px 10px rgba(3,13,21,.9)}
 @media(max-width:640px){.behind-waves-mosaic .behind-photo-label{left:10px;right:10px;bottom:9px;font-size:10px}}
 /* A card is a gallery: its photos sit on top of each other and fade between. */

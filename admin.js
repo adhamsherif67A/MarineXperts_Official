@@ -1311,7 +1311,7 @@ async function saveGallery() {
         failed.push(`${file.name} (${error.message})`);
       }
     }
-    if (!added.length) {
+    if (batch.length && !added.length) {
       const why = failed.length ? `Nothing was added. ${failed.join(', ')}.` : 'Nothing was added.';
       setStatus(status, why, 'error');
       return;
@@ -1320,9 +1320,14 @@ async function saveGallery() {
     const bump = bumpServiceWorkerCache(state.swSource);
     if (bump.changed) files.push({ path: 'sw.js', base64: encodeText(bump.source) });
     const photos = added.length;
-    const result = await commitFiles(files, buildCommitMessage(`${photos} photo${photos === 1 ? '' : 's'} on ${collection.label}`));
+    const summary = photos
+      ? `${photos} photo${photos === 1 ? '' : 's'} on ${collection.label}`
+      : `Photo order on ${collection.label}`;
+    const result = await commitFiles(files, buildCommitMessage(summary));
     const skipped = failed.length ? ` ${failed.length} left out: ${failed.join(', ')}.` : '';
-    setStatus(status, `Saved. ${photos} photo${photos === 1 ? '' : 's'} added.${skipped} `, failed.length ? 'error' : 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
+    setStatus(status, photos
+      ? `Saved. ${photos} photo${photos === 1 ? '' : 's'} added.${skipped} `
+      : `Saved. The new photo order is live.${skipped} `, failed.length ? 'error' : 'good', [commitLink(result.sha), ' The live site updates in about a minute.']);
     state.galleryQueue = [];
     $('studio-gallery-files').value = '';
     await loadRepoState();
