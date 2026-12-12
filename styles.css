@@ -350,3 +350,7 @@ body.lightbox-open{overflow:hidden}
 }
 /* The caption belongs at the bottom of every card, whatever the card's shape. */
 .mosaic-tile b{margin-top:auto}
+/* The hero orbit is a decoration; at wide viewports 38vw grew taller than the
+   section and its photo spilled onto the cream block below, over the text.
+   Size it against the hero so the circle always fits inside it. */
+@media(min-width:641px){.subhero .school-orbit{height:86%;width:auto;aspect-ratio:1;top:7%}}
