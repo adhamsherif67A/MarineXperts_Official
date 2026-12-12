@@ -89,10 +89,6 @@ function handleCredential(response) {
     renderGate('The Google sign-in came back without an email address. Try again.');
     return;
   }
-  if (!isListedMember(payload.email)) {
-    renderGate(`${payload.email} is not on the members list yet. Ask the board to add it.`);
-    return;
-  }
   const session = {
     email: payload.email,
     name: payload.name || payload.email,
@@ -159,14 +155,14 @@ function gateMarkup() {
       state: 'SIGNED IN',
       title: `Welcome back, ${state.member.name.split(' ')[0] || 'member'}`,
       body: state.member.email,
-      note: 'This email is on the members list. The list is checked in this page, not on a server, so it is a convenience gate and not a real lock yet.',
+      note: 'Signed in with Google. Any Google account can open the board announcements, so treat this space as team-only rather than secret.',
       signedIn: true
     };
   }
   return {
     state: 'MEMBERS ONLY',
     title: 'Sign in to continue',
-    body: 'Use the Google account the board has on the members list.',
+    body: 'Sign in with your Google account to see the board announcements.',
     note: '',
     signedIn: false
   };
@@ -430,10 +426,6 @@ async function loadAnnouncements() {
 async function start() {
   state.member = readSession();
   await loadMembers();
-  if (state.member && state.membersLoaded && !isListedMember(state.member.email)) {
-    clearSession();
-    state.member = null;
-  }
   renderGate();
   loadAnnouncements();
   if (elements.refresh) elements.refresh.addEventListener('click', loadAnnouncements);
