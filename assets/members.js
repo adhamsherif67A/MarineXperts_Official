@@ -217,7 +217,15 @@ function openNotifyForm() {
       window.setTimeout(() => renderGate(), 1200);
     }
   });
-  panel.append(frame);
+  const fallback = document.createElement('p');
+  fallback.className = 'member-notify-fallback';
+  const link = document.createElement('a');
+  link.href = notifyFormUrl(state.member.email, false);
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = 'Form not sending? Open it in its own tab';
+  fallback.append(link);
+  panel.append(frame, fallback);
   elements.gate.append(panel);
 }
 
