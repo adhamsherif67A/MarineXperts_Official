@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#07192a"><meta name="robots" content="noindex, nofollow"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MarineXperts Members"><title>Members — MarineXperts</title>
-<!-- Google sign-in is not connected yet. Stage 2 pastes the OAuth client ID
-     into content="" below (it ends in .apps.googleusercontent.com). While it is
-     empty this page shows the "sign-in is being connected" card and leaves the
-     feed open, because nothing here is private until it is filled in. -->
-<meta name="google-oauth-client-id" content="">
+<!-- Google sign-in is connected: the client ID below is the MarineXperts site
+     client from the Google Cloud project. The members list it checks against is
+     assets/members.json, and that check runs in this page, so it is a soft gate
+     until the notification step adds a server-side check. -->
+<meta name="google-oauth-client-id" content="9649240096-kcq8usanarihnnj5ffhklu16c5eutqpj.apps.googleusercontent.com">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css?v=66"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/pwa-icon-192.png" type="image/png"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png"></head>
 <body><div class="site-shell"><header class="topbar portal-topbar"><a class="brand header-brand" href="index.html"><img src="assets/marinexperts-mark-trim.png" alt="MarineXperts emblem"><span class="brand-name">Marine<em>Xperts</em></span></a><a class="portal-link" href="portal.html">Back to the portal</a></header><main class="member-page">
 <section class="member-intro"><span class="prototype-tag">MEMBERS</span><div class="section-kicker">MARINEXPERTS · AAST ALAMEIN</div><h1>From the <em>board.</em></h1><p>Announcements, photos, videos and files from the MarineXperts board, newest first.</p></section>
@@ -21,3 +21,4 @@
   <div class="member-list" id="member-list"><p class="member-empty">Loading announcements…</p></div>
 </section>
 </main><footer class="footer"><a class="brand" href="index.html"><img src="assets/marinexperts-mark-trim.png" alt=""><span>MARINEXPERTS</span></a><span>MEMBERS · AAST ALAMEIN</span><span>THE NEXT WAVE © 2026</span></footer></div><noscript><p class="member-noscript">The member space needs JavaScript to load announcements.</p></noscript><script src="pwa.js"></script><script type="module" src="assets/members.js"></script></body></html>
+

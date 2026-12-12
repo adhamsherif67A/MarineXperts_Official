@@ -9,6 +9,7 @@
 import { normalizeAnnouncements } from './site-content-core.mjs';
 
 const ANNOUNCEMENTS_PATH = 'assets/announcements.json';
+const MEMBERS_PATH = 'assets/members.json';
 const SESSION_KEY = 'mx-member-session';
 const NEW_FOR_DAYS = 7;
 
@@ -25,6 +26,8 @@ const elements = {
 
 const state = {
   announcements: [],
+  members: [],
+  membersLoaded: false,
   member: null,
   loading: false,
   googleFailed: false
@@ -86,10 +89,10 @@ function handleCredential(response) {
     renderGate('The Google sign-in came back without an email address. Try again.');
     return;
   }
-  // STAGE 2: before this session is accepted, check payload.email against the
-  // members list the studio keeps (assets/members.json) and verify the token on
-  // a server. A check in this file can be skipped by anyone who edits the page,
-  // so it can only ever be a convenience, never the lock.
+  if (!isListedMember(payload.email)) {
+    renderGate(`${payload.email} is not on the members list yet. Ask the board to add it.`);
+    return;
+  }
   const session = {
     email: payload.email,
     name: payload.name || payload.email,
@@ -111,6 +114,34 @@ function signOut() {
   renderGate();
 }
 
+// ---------- members list ----------
+//
+// assets/members.json holds the emails the board has let in. This check runs in
+// the page, and anyone can read or skip a check that runs in the page, so it is
+// a convenience gate, not a lock. Only the server-side check in the
+// notification step (a GitHub Action holding the email service key) can really
+// keep someone out.
+async function loadMembers() {
+  try {
+    const response = await fetch(`${MEMBERS_PATH}?fresh=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error(`members ${response.status}`);
+    const data = await response.json();
+    const list = Array.isArray(data) ? data : (Array.isArray(data.members) ? data.members : []);
+    state.members = list
+      .map(item => (typeof item === 'string' ? item : (item && item.email) || ''))
+      .map(email => String(email).trim().toLowerCase())
+      .filter(Boolean);
+    state.membersLoaded = true;
+  } catch (error) {
+    state.members = [];
+    state.membersLoaded = false;
+  }
+}
+
+function isListedMember(email) {
+  return state.members.includes(String(email || '').trim().toLowerCase());
+}
+
 // ---------- gate ----------
 
 function gateMarkup() {
@@ -128,7 +159,7 @@ function gateMarkup() {
       state: 'SIGNED IN',
       title: `Welcome back, ${state.member.name.split(' ')[0] || 'member'}`,
       body: state.member.email,
-      note: 'Any Google account can open this feed until the members list is connected. That is the next stage.',
+      note: 'This email is on the members list. The list is checked in this page, not on a server, so it is a convenience gate and not a real lock yet.',
       signedIn: true
     };
   }
@@ -396,8 +427,13 @@ async function loadAnnouncements() {
 
 // ---------- start ----------
 
-function start() {
+async function start() {
   state.member = readSession();
+  await loadMembers();
+  if (state.member && state.membersLoaded && !isListedMember(state.member.email)) {
+    clearSession();
+    state.member = null;
+  }
   renderGate();
   loadAnnouncements();
   if (elements.refresh) elements.refresh.addEventListener('click', loadAnnouncements);
@@ -408,3 +444,4 @@ if (document.readyState === 'loading') {
 } else {
   start();
 }
+
