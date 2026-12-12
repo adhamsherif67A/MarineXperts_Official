@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marinexperts-site-v61';
+const CACHE_NAME = 'marinexperts-site-v62';
 const CORE_FILES = [
   './',
   './index.html',
@@ -65,6 +65,21 @@ self.addEventListener('fetch', event => {
   // The studio and its script decide what a save writes. A cached copy would run
   // an older build against today's pages, so always read them fresh too.
   if (/\/(admin\.html|admin\.js|assets\/admin\.css)$/i.test(url.pathname)) return;
+
+  // Styles and scripts are read network-first: a cached copy would keep showing
+  // an old design until the whole cache version changed.
+  if (/\.(css|js|mjs)$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(request).then(response => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+        }
+        return response;
+      }).catch(() => caches.match(request).then(cached => cached || Response.error()))
+    );
+    return;
+  }
 
   event.respondWith(
     request.mode === 'navigate'
