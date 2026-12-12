@@ -897,40 +897,46 @@ export function addVideoCard(html, spec = {}) {
   return insertBehindCard(source, card, range.end);
 }
 
-// A photo sits in the same figure and frame as a video card, so the mosaic
-// stays even when the two kinds are mixed.
+// The photo gallery on the Behind the Waves page is its own mosaic, laid out
+// exactly like the school galleries, so a new card there is a school-style tile.
 function behindPhotoMarkup(spec = {}) {
   if (!spec.path) return null;
   const label = escapeAttribute(spec.alt || spec.caption || 'MarineXperts moment');
-  const caption = String(spec.caption || '').trim();
-  const captionMarkup = caption
-    ? `\n              <b class="behind-photo-label">${escapeAttribute(caption)}</b>`
-    : '';
-  return `<figure class="mosaic-tile behind-video-card behind-photo-card">
-            <div class="behind-video-frame">
-              <img class="gallery-media behind-photo-media" src="${escapeAttribute(spec.path)}" alt="${label}" loading="lazy">${captionMarkup}
-            </div>
-          </figure>`;
+  const caption = escapeAttribute(String(spec.caption || spec.alt || 'Moment').trim() || 'Moment');
+  return `<div class="mosaic-tile mosaic-has-photo mosaic-small"><img class="mosaic-photo" src="${escapeAttribute(spec.path)}" alt="${label}"><span>BEHIND</span><b>${caption}</b></div>`;
+}
+
+const BEHIND_PHOTO_ID = 'behind-cards';
+
+function behindPhotoRange(source) {
+  return mosaicRange(source, BEHIND_PHOTO_ID);
 }
 
 export function countBehindPhotoCards(html) {
-  return (String(html || '').match(/class="mosaic-tile behind-video-card behind-photo-card"/g) || []).length;
+  const source = String(html || '');
+  const range = behindPhotoRange(source);
+  if (!range) return 0;
+  return (source.slice(range.openEnd, range.closeStart).match(/<img[^>]*class="mosaic-photo"/g) || []).length;
 }
 
 export function countBehindCards(html) {
-  return (String(html || '').match(/<figure class="mosaic-tile behind-video-card/g) || []).length;
+  const source = String(html || '');
+  const range = behindPhotoRange(source);
+  if (!range) return 0;
+  return cardSpans(source.slice(range.openEnd, range.closeStart)).length;
 }
 
 export function addBehindPhotoCard(html, spec = {}) {
   const source = String(html || '');
-  const range = behindGridRange(source);
-  if (!range) return { html: source, changed: false, reason: 'The Behind the Waves gallery was not found in behind-the-waves.html.' };
-  if (countBehindCards(source.slice(range.gridOpen, range.end)) >= BEHIND_LIMITS.maxCards) {
-    return { html: source, changed: false, reason: `The gallery already has ${BEHIND_LIMITS.maxCards} cards.` };
+  const range = behindPhotoRange(source);
+  if (!range) return { html: source, changed: false, reason: 'The Behind the Waves photo gallery was not found in behind-the-waves.html.' };
+  if (countBehindCards(source) >= BEHIND_LIMITS.maxCards) {
+    return { html: source, changed: false, reason: `The photo gallery already has ${BEHIND_LIMITS.maxCards} cards.` };
   }
   const card = behindPhotoMarkup(spec);
   if (!card) return { html: source, changed: false, reason: 'Give a photo path first.' };
-  return insertBehindCard(source, card, range.end);
+  const before = source.slice(0, range.closeStart).replace(/\s*$/, '\n          ');
+  return { html: `${before}${card}\n        ${source.slice(range.closeStart)}`, changed: true };
 }
 
 // A changed page only reaches installed visitors when the service worker cache
