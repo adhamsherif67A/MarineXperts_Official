@@ -108,6 +108,28 @@ function handleCredential(response) {
 // Google Forms is the public surface for subscriptions: it answers a stranger's
 // browser where an anonymous Apps Script web app did not. The signed-in address
 // is prefilled, so one tap submits it.
+// Remembers, per browser, that this address already opened the sign-up form, so
+// the button does not ask the same person again. The sheet is the real record;
+// duplicates there are ignored, so this only spares them the nagging.
+const NOTIFY_SEEN_KEY = 'mx-notify-opened:';
+
+function notifyAlreadyOpened(email) {
+  try {
+    return sessionStorage.getItem(NOTIFY_SEEN_KEY + String(email || '').toLowerCase()) === '1'
+      || localStorage.getItem(NOTIFY_SEEN_KEY + String(email || '').toLowerCase()) === '1';
+  } catch (error) {
+    return false;
+  }
+}
+
+function markNotifyOpened(email) {
+  try {
+    localStorage.setItem(NOTIFY_SEEN_KEY + String(email || '').toLowerCase(), '1');
+  } catch (error) {
+    // Private mode: they will simply see the button again.
+  }
+}
+
 function notifyFormUrl(email) {
   if (!NOTIFY_FORM) return '';
   const base = NOTIFY_FORM + (NOTIFY_FORM.indexOf('?') === -1 ? '?' : '&');
@@ -181,13 +203,24 @@ function renderGate(message = '') {
     button.addEventListener('click', signOut);
     row.append(button);
     if (NOTIFY_FORM) {
-      const notify = document.createElement('a');
-      notify.className = 'member-notify';
-      notify.href = notifyFormUrl(state.member.email);
-      notify.target = '_blank';
-      notify.rel = 'noopener';
-      notify.textContent = 'Get an email when the board posts';
-      row.append(notify);
+      if (notifyAlreadyOpened(state.member.email)) {
+        const done = document.createElement('span');
+        done.className = 'member-notify member-notify-done';
+        done.textContent = 'Sign-up opened for this email. If you submitted it, you are on the list already.';
+        row.append(done);
+      } else {
+        const notify = document.createElement('a');
+        notify.className = 'member-notify';
+        notify.href = notifyFormUrl(state.member.email);
+        notify.target = '_blank';
+        notify.rel = 'noopener';
+        notify.textContent = 'Get an email when the board posts';
+        notify.addEventListener('click', () => {
+          markNotifyOpened(state.member.email);
+          window.setTimeout(() => renderGate(), 400);
+        });
+        row.append(notify);
+      }
     }
     elements.gate.append(row);
   } else if (!CLIENT_ID) {
